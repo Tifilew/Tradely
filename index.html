@@ -18,7 +18,7 @@
     <!-- Framer Motion -->
     <script src="https://unpkg.com/framer-motion@10.16.4/dist/framer-motion.js"></script>
 
-    <!-- Встроенный PWA manifest (работает из одного файла) -->
+    <!-- Встроенный PWA manifest -->
     <script>
         (function() {
             const manifest = {
@@ -40,34 +40,90 @@
 
     <style>
         :root {
-            --bg: #0a0a0a; --panel: #141414; --border: #262626; --text: #ededed; --muted: #888888;
-            --profit: #4ade80; --loss: #f87171;
+            --bg: #0a0a0a;
+            --panel: #141414;
+            --panel-glass: rgba(20, 20, 20, 0.7);
+            --border: #262626;
+            --text: #ededed;
+            --muted: #888888;
+            --profit: #4ade80;
+            --loss: #f87171;
+            --accent-bg: #ffffff;
+            --accent-text: #000000;
+            --hover-soft: rgba(255, 255, 255, 0.06);
+        }
+        [data-theme="light"] {
+            --bg: #f5f6f8;
+            --panel: #ffffff;
+            --panel-glass: rgba(255, 255, 255, 0.85);
+            --border: #dcdfe6;
+            --text: #111827;
+            --muted: #6b7280;
+            --profit: #16a34a;
+            --loss: #dc2626;
+            --accent-bg: #111827;
+            --accent-text: #ffffff;
+            --hover-soft: rgba(17, 24, 39, 0.05);
         }
         body {
-            background-color: var(--bg); color: var(--text); font-family: 'Inter', system-ui, sans-serif;
-            margin: 0; overflow-x: hidden;
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: 'Inter', system-ui, sans-serif;
+            margin: 0;
+            overflow-x: hidden;
+            transition: background-color 0.25s ease, color 0.25s ease;
         }
         .glass-panel {
-            background: rgba(20, 20, 20, 0.6); backdrop-filter: blur(12px); border: 1px solid var(--border); transition: all 0.3s ease;
+            background: var(--panel-glass);
+            backdrop-filter: blur(12px);
+            border: 1px solid var(--border);
+            transition: all 0.25s ease;
         }
         .glow-card {
-            position: relative; overflow: hidden; transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+            transition: all 0.25s ease;
         }
         .glow-card::before {
-            content: ''; position: absolute; top: 0; left: -100%; width: 50%; height: 100%;
-            background: linear-gradient(to right, transparent, rgba(255,255,255,0.05), transparent);
-            transform: skewX(-20deg); transition: all 0.7s ease; z-index: 0;
+            content: '';
+            position: absolute;
+            top: 0; left: -100%; width: 50%; height: 100%;
+            background: linear-gradient(to right, transparent, rgba(255,255,255,0.04), transparent);
+            transform: skewX(-20deg);
+            transition: all 0.7s ease;
+            z-index: 0;
+            pointer-events: none;
         }
         .glow-card:hover::before { left: 150%; }
-        .glow-card:hover { border-color: #444; box-shadow: 0 0 20px rgba(255,255,255,0.03); }
+        .glow-card:hover { border-color: #555; }
         .btn-glow {
-            background: #fff; color: #000; transition: all 0.3s ease; z-index: 10; box-shadow: 0 0 20px rgba(255,255,255,0.1);
+            background: var(--accent-bg);
+            color: var(--accent-text);
+            transition: all 0.25s ease;
+            z-index: 10;
+            box-shadow: 0 0 18px rgba(0,0,0,0.12);
         }
-        .btn-glow:hover { box-shadow: 0 0 30px rgba(255,255,255,0.4); transform: translateY(-2px); }
-        @keyframes fadeInUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
-        .anim-fade { animation: fadeInUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-        .bg-grid { background-size: 40px 40px; background-image: linear-gradient(to right, rgba(255,255,255,0.02) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.02) 1px, transparent 1px); }
-        .cell-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 8px; }
+        .btn-glow:hover {
+            box-shadow: 0 0 26px rgba(128,128,128,0.28);
+            transform: translateY(-1px);
+        }
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(16px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .anim-fade { animation: fadeInUp 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        .bg-grid {
+            background-size: 40px 40px;
+            background-image:
+                linear-gradient(to right, rgba(128,128,128,0.06) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(128,128,128,0.06) 1px, transparent 1px);
+        }
+        .cell-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(38px, 1fr));
+            gap: 8px;
+        }
+        .hover-soft:hover { background: var(--hover-soft); }
     </style>
 
     <script>
@@ -113,7 +169,7 @@
     <div id="root"></div>
 
     <script type="text/babel">
-        const { useState, useEffect, useMemo } = React;
+        const { useState, useEffect, useMemo, useRef } = React;
         const { motion, AnimatePresence } = window.Motion || {};
 
         if (!window.fbFuncs) {
@@ -127,40 +183,89 @@
 
         const ADMIN_EMAIL = "cybakovnikita10@gmail.com";
 
-        function calcPL(trade) {
-          if (trade.breakeven) return { plPct: 0, plUsd: 0 }
-          const entry = parseFloat(trade.entry); const exit = parseFloat(trade.exit)
-          if (!entry || !exit) return { plPct: 0, plUsd: 0 }
-          let raw = ((exit - entry) / entry) * 100
-          if (trade.direction === 'short') raw = -raw
-          const lev = trade.noLeverage ? 1 : (parseFloat(trade.leverage) || 1)
-          const plPct = raw * lev
+        const TRADE_TEMPLATES = [
+          {
+            id: 'quick',
+            label: 'Быстрый вход',
+            icon: '⚡',
+            setupName: '',
+            levels: '',
+            review: ''
+          },
+          {
+            id: 'breakout',
+            label: 'Пробой / ретест уровней',
+            icon: '📈',
+            setupName: 'Пробой и ретест уровня',
+            levels: 'Сопротивление / Поддержка: \nЗона ретеста: ',
+            review: ''
+          },
+          {
+            id: 'bounce',
+            label: 'Отскок от зоны',
+            icon: '🎯',
+            setupName: 'Отскок от ключевой зоны',
+            levels: 'Зона интереса (POI): \nСнятие ликвидности: ',
+            review: ''
+          },
+          {
+            id: 'custom',
+            label: 'Свой шаблон',
+            icon: '🧩',
+            setupName: '',
+            levels: '',
+            review: ''
+          }
+        ];
 
-          let plUsd = 0
+        function calcPL(trade) {
+          if (trade.breakeven) return { plPct: 0, plUsd: 0 };
+          const entry = parseFloat(trade.entry);
+          const exit = parseFloat(trade.exit);
+          if (!entry || !exit) return { plPct: 0, plUsd: 0 };
+          let raw = ((exit - entry) / entry) * 100;
+          if (trade.direction === 'short') raw = -raw;
+          const lev = trade.noLeverage ? 1 : (parseFloat(trade.leverage) || 1);
+          const plPct = raw * lev;
+
+          let plUsd = 0;
           if (trade.mode === 'lots') {
-            const lot = parseFloat(trade.lot) || 0
-            let diff = parseFloat(exit) - parseFloat(entry)
-            if (trade.direction === 'short') diff = -diff
-            plUsd = diff * lot * lev
+            const lot = parseFloat(trade.lot) || 0;
+            let diff = parseFloat(exit) - parseFloat(entry);
+            if (trade.direction === 'short') diff = -diff;
+            plUsd = diff * lot * lev;
           } else {
-            const riskUsd = parseFloat(trade.riskUsd)
+            const riskUsd = parseFloat(trade.riskUsd);
             if (!isNaN(riskUsd) && riskUsd > 0) {
-              plUsd = (raw / 100) * riskUsd
+              plUsd = (raw / 100) * riskUsd;
             }
           }
-          return { plPct, plUsd }
+          return { plPct, plUsd };
+        }
+
+        function calcRR(entry, stopLoss, takeProfit, direction) {
+          const e = parseFloat(entry);
+          const sl = parseFloat(stopLoss);
+          const tp = parseFloat(takeProfit);
+          if (!e || !sl || !tp) return null;
+          const risk = direction === 'short' ? (sl - e) : (e - sl);
+          const reward = direction === 'short' ? (e - tp) : (tp - e);
+          if (risk <= 0 || reward <= 0) return null;
+          return reward / risk;
         }
 
         function tradeResult(trade) {
-          if (trade.breakeven) return 'be'
-          const { plPct, plUsd } = calcPL(trade)
-          const val = plUsd !== 0 ? plUsd : plPct
-          if (val > 0) return 'win'
-          if (val < 0) return 'loss'
-          return 'be'
+          if (trade.breakeven) return 'be';
+          const { plPct, plUsd } = calcPL(trade);
+          const val = plUsd !== 0 ? plUsd : plPct;
+          if (val > 0) return 'win';
+          if (val < 0) return 'loss';
+          return 'be';
         }
 
-        function fmt(n, d = 2) { return (n === null || n === undefined || isNaN(n)) ? '0.00' : Number(n).toFixed(d) }
+        function fmt(n, d = 2) {
+          return (n === null || n === undefined || isNaN(n)) ? '0.00' : Number(n).toFixed(d);
+        }
 
         const PERIODS = [
           { id: 'today', label: 'Сегодня', days: 0 },
@@ -168,35 +273,43 @@
           { id: 'month', label: 'Месяц', days: 30 },
           { id: '3months', label: '3 месяца', days: 90 },
           { id: 'all', label: 'Всё время', days: null },
-        ]
+        ];
 
         function inPeriod(trade, periodId) {
-          const p = PERIODS.find(x => x.id === periodId)
-          if (!p || p.days === null) return true
-          const created = trade.createdAt || 0
-          const now = Date.now()
+          const p = PERIODS.find(x => x.id === periodId);
+          if (!p || p.days === null) return true;
+          const created = trade.createdAt || 0;
+          const now = Date.now();
           if (p.id === 'today') {
-            const start = new Date(); start.setHours(0,0,0,0)
-            return created >= start.getTime()
+            const start = new Date(); start.setHours(0, 0, 0, 0);
+            return created >= start.getTime();
           }
-          return created >= now - p.days * 24 * 60 * 60 * 1000
+          return created >= now - p.days * 24 * 60 * 60 * 1000;
         }
 
         function calcStats(trades, periodId) {
-          const filtered = trades.filter(t => inPeriod(t, periodId))
-          let totalUsd = 0, totalPct = 0, wins = 0, losses = 0, be = 0
+          const filtered = trades.filter(t => inPeriod(t, periodId));
+          let totalUsd = 0, totalPct = 0, wins = 0, losses = 0, be = 0;
           filtered.forEach(tr => {
-            const { plPct, plUsd } = calcPL(tr)
-            totalUsd += plUsd
-            totalPct += plPct
-            const r = tradeResult(tr)
-            if (r === 'win') wins++
-            else if (r === 'loss') losses++
-            else be++
-          })
-          const counted = wins + losses
-          const winrate = counted ? (wins / counted) * 100 : 0
-          return { totalUsd, totalPct, wins, losses, be, winrate, total: filtered.length, counted }
+            const { plPct, plUsd } = calcPL(tr);
+            totalUsd += plUsd;
+            totalPct += plPct;
+            const r = tradeResult(tr);
+            if (r === 'win') wins++;
+            else if (r === 'loss') losses++;
+            else be++;
+          });
+          const counted = wins + losses;
+          const winrate = counted ? (wins / counted) * 100 : 0;
+          return { totalUsd, totalPct, wins, losses, be, winrate, total: filtered.length, counted };
+        }
+
+        function formatRiskRange(s) {
+          if (!s) return 'Не задан';
+          const unit = s.riskUnit === 'usd' ? '$' : '%';
+          const minVal = s.riskMin !== '' && s.riskMin !== undefined && s.riskMin !== null ? `${s.riskMin}${unit}` : `0${unit}`;
+          const maxVal = s.riskUnlimited ? '∞' : (s.riskMax !== '' && s.riskMax !== undefined && s.riskMax !== null ? `${s.riskMax}${unit}` : '∞');
+          return `от ${minVal} до ${maxVal}`;
         }
 
         const compressImage = (file, maxWidth = 800) => {
@@ -220,31 +333,49 @@
 
         const translations = {
           ru: {
-            dash: 'Главная', trades: 'Сделки', add: 'Добавить', notes: 'Записи',
-            reports: 'Отчёты', discipline: 'Дисциплина', reviews: 'Отзывы',
-            profile: 'Профиль', admin: 'Админка', logout: 'Выйти', lotCalc: 'Калькулятор лотов'
+            dash: 'Главная', trades: 'Сделки', add: 'Запись сделки', strategies: 'Мои стратегии',
+            notes: 'Записи', reports: 'Отчёты', discipline: 'Дисциплина', reviews: 'Отзывы',
+            profile: 'Профиль', admin: 'Админка', logout: 'Выйти'
           },
           en: {
-            dash: 'Dashboard', trades: 'Trades', add: 'Add Trade', notes: 'Notes',
-            reports: 'Reports', discipline: 'Discipline', reviews: 'Reviews',
-            profile: 'Profile', admin: 'Admin', logout: 'Logout', lotCalc: 'Lot Calculator'
+            dash: 'Dashboard', trades: 'Trades', add: 'Log Trade', strategies: 'My Strategies',
+            notes: 'Notes', reports: 'Reports', discipline: 'Discipline', reviews: 'Reviews',
+            profile: 'Profile', admin: 'Admin', logout: 'Logout'
           }
         };
 
         function App() {
-          const [view, setView] = useState('loading')
-          const [user, setUser] = useState(null)
-          const [trades, setTrades] = useState([])
-          const [notes, setNotes] = useState([])
-          const [reviews, setReviews] = useState([])
-          const [settings, setSettings] = useState({ theme: 'dark', lang: 'ru' })
-          const [discipline, setDiscipline] = useState({ targetSize: 30, cells: [] })
-          const [page, setPage] = useState('dashboard')
-          const [fullImage, setFullImage] = useState(null)
-          const [showSurvey, setShowSurvey] = useState(false)
+          const [view, setView] = useState('loading');
+          const [user, setUser] = useState(null);
+          const [trades, setTrades] = useState([]);
+          const [strategies, setStrategies] = useState(() => {
+            try { return JSON.parse(localStorage.getItem('tradely_strategies_cache') || '[]'); } catch { return []; }
+          });
+          const [notes, setNotes] = useState([]);
+          const [reviews, setReviews] = useState([]);
+          const [settings, setSettings] = useState({ theme: 'dark', lang: 'ru' });
+          const [discipline, setDiscipline] = useState({ targetSize: 30, cells: [] });
+          const [page, setPage] = useState('dashboard');
+          const [fullImage, setFullImage] = useState(null);
+          const [showSurvey, setShowSurvey] = useState(false);
 
-          const [adminUsers, setAdminUsers] = useState([])
-          const [adminStats, setAdminStats] = useState({ totalUsers: 0, totalTrades: 0 })
+          const [draftTrade, setDraftTrade] = useState(null);
+          const [editingTrade, setEditingTrade] = useState(null);
+
+          const [adminUsers, setAdminUsers] = useState([]);
+          const [adminStats, setAdminStats] = useState({ totalUsers: 0, totalTrades: 0 });
+
+          // Применение темы к документу
+          useEffect(() => {
+            const theme = settings.theme || 'dark';
+            document.documentElement.setAttribute('data-theme', theme);
+            const meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.setAttribute('content', theme === 'light' ? '#f5f6f8' : '#0a0a0a');
+          }, [settings.theme]);
+
+          useEffect(() => {
+            try { localStorage.setItem('tradely_strategies_cache', JSON.stringify(strategies)); } catch {}
+          }, [strategies]);
 
           useEffect(() => {
             if (!auth) return;
@@ -274,6 +405,10 @@
               const tSnap = await getDocs(qTrades);
               setTrades(tSnap.docs.map(d => ({ ...d.data(), id: d.id })));
 
+              const qStrats = query(collection(db, 'strategies'), where("userId", "==", uid));
+              const sSnap = await getDocs(qStrats);
+              setStrategies(sSnap.docs.map(d => ({ ...d.data(), id: d.id })));
+
               const qNotes = query(collection(db, 'notes'), where("userId", "==", uid));
               const nSnap = await getDocs(qNotes);
               setNotes(nSnap.docs.map(d => ({ ...d.data(), id: d.id })));
@@ -281,9 +416,7 @@
               const rSnap = await getDocs(collection(db, 'reviews'));
               setReviews(rSnap.docs.map(d => ({ ...d.data(), id: d.id })));
 
-              if (email === ADMIN_EMAIL) {
-                loadAdminData();
-              }
+              if (email === ADMIN_EMAIL) loadAdminData();
             } catch (e) { console.error(e); }
           };
 
@@ -298,9 +431,7 @@
           };
 
           useEffect(() => {
-            if (page === 'admin' && user?.email === ADMIN_EMAIL) {
-              loadAdminData();
-            }
+            if (page === 'admin' && user?.email === ADMIN_EMAIL) loadAdminData();
           }, [page, user]);
 
           useEffect(() => {
@@ -314,58 +445,71 @@
             }
           }, [settings, discipline, user]);
 
-          const t = translations[settings.lang] || translations.ru
-          const handleLogout = () => { if (confirm('Выйти?')) { signOut(auth); setView('landing'); } }
+          const t = translations[settings.lang] || translations.ru;
+          const handleLogout = () => { if (confirm('Выйти?')) { signOut(auth); setView('landing'); } };
 
-          // Проверка: есть ли открытая (незакрытая) сделка
           const hasOpenTrade = useMemo(() => trades.some(tr => tr.status === 'open'), [trades]);
 
-          const addTrade = async (data) => {
+          const saveTrade = async (data, existingId = null) => {
             if (!user) return;
-            if (hasOpenTrade) {
+            if (!existingId && hasOpenTrade) {
               alert('Нельзя открыть новую сделку, пока не закрыта текущая открытая сделка!');
               return;
             }
-            const isClosed = data.status === 'closed';
-            const newTrade = {
+            const payload = {
               ...data,
               userId: user.uid,
-              createdAt: Date.now(),
-              disciplineStatus: data.byStrategy === true ? 'green' : (data.byStrategy === false ? 'red' : null)
+              disciplineStatus: data.disciplineMark || (data.byStrategy === true ? 'green' : (data.byStrategy === false ? 'red' : null))
             };
             try {
-              const docRef = await addDoc(collection(db, 'trades'), newTrade);
-              setTrades(prev => [...prev, { ...newTrade, id: docRef.id }]);
+              if (existingId) {
+                await updateDoc(doc(db, 'trades', existingId), { ...payload, updatedAt: Date.now() });
+                setTrades(prev => prev.map(tr => tr.id === existingId ? { ...tr, ...payload, id: existingId } : tr));
+                setEditingTrade(null);
+              } else {
+                const newTrade = { ...payload, createdAt: Date.now() };
+                const docRef = await addDoc(collection(db, 'trades'), newTrade);
+                setTrades(prev => [...prev, { ...newTrade, id: docRef.id }]);
 
-              // Если сразу указана отметка по стратегии (зелёная/красная), записываем ячейку в Дисциплину
-              if (data.disciplineMark === 'green' || data.disciplineMark === 'red') {
-                const newCell = {
-                  id: docRef.id,
-                  tradeId: docRef.id,
-                  asset: data.asset,
-                  status: data.disciplineMark,
-                  date: data.date,
-                  byStrategy: data.byStrategy,
-                  followRisk: data.followRisk
-                };
-                setDiscipline(prev => ({
-                  ...prev,
-                  cells: [...(prev.cells || []), newCell].slice(0, prev.targetSize)
-                }));
+                if (data.disciplineMark === 'green' || data.disciplineMark === 'red') {
+                  const newCell = {
+                    id: docRef.id,
+                    tradeId: docRef.id,
+                    asset: data.asset,
+                    status: data.disciplineMark,
+                    date: data.date,
+                    byStrategy: data.byStrategy,
+                    followRisk: data.followRisk
+                  };
+                  setDiscipline(prev => ({
+                    ...prev,
+                    cells: [...(prev.cells || []), newCell].slice(0, prev.targetSize)
+                  }));
+                }
               }
+              setDraftTrade(null);
               setPage('trades');
-            } catch (e) { alert('Ошибка при сохранении сделки'); }
-          }
+            } catch (e) {
+              console.error(e);
+              alert('Ошибка при сохранении сделки');
+            }
+          };
 
           const closeTrade = async (trade) => {
             const exitPrice = prompt(`Закрытие сделки ${trade.asset}.\nВведите цену выхода:`, trade.exit || '');
             if (exitPrice === null) return;
+            const reviewText = prompt('Краткий разбор (что пошло по плану / где поторопился):', trade.review || '');
             try {
-              const updated = { ...trade, exit: exitPrice, status: 'closed', closedAt: Date.now() };
-              await updateDoc(doc(db, 'trades', trade.id), { exit: exitPrice, status: 'closed', closedAt: Date.now() });
-              setTrades(prev => prev.map(tr => tr.id === trade.id ? updated : tr));
+              const patch = {
+                exit: exitPrice,
+                status: 'closed',
+                closedAt: Date.now(),
+                review: reviewText !== null ? reviewText : (trade.review || '')
+              };
+              await updateDoc(doc(db, 'trades', trade.id), patch);
+              setTrades(prev => prev.map(tr => tr.id === trade.id ? { ...tr, ...patch } : tr));
             } catch (e) { alert('Ошибка при закрытии сделки'); }
-          }
+          };
 
           const markTradeDiscipline = async (trade, color) => {
             try {
@@ -395,14 +539,69 @@
                 return { ...prev, cells: nextCells };
               });
             } catch (e) { alert('Ошибка обновления отметки'); }
-          }
+          };
 
           const deleteTrade = async (id) => {
             if (confirm('Удалить сделку?')) {
               await deleteDoc(doc(db, 'trades', id));
               setTrades(prev => prev.filter(t => t.id !== id));
             }
-          }
+          };
+
+          const handleEditTrade = (trade) => {
+            setEditingTrade(trade);
+            setDraftTrade(null);
+            setPage('add');
+          };
+
+          const handleDuplicateTrade = (trade) => {
+            const { id, createdAt, closedAt, updatedAt, ...rest } = trade;
+            setEditingTrade(null);
+            setDraftTrade({
+              ...rest,
+              date: new Date().toISOString().slice(0, 10),
+              status: 'closed',
+              exit: ''
+            });
+            setPage('add');
+          };
+
+          const handleUseStrategy = (strategy) => {
+            setEditingTrade(null);
+            setDraftTrade({
+              strategyId: strategy.id,
+              strategyName: strategy.name,
+              setupName: strategy.name,
+              templateId: 'custom'
+            });
+            setPage('add');
+          };
+
+          // Стратегии CRUD
+          const saveStrategy = async (data, existingId = null) => {
+            if (!user) return;
+            try {
+              if (existingId) {
+                await updateDoc(doc(db, 'strategies', existingId), { ...data, updatedAt: Date.now() });
+                setStrategies(prev => prev.map(s => s.id === existingId ? { ...s, ...data, id: existingId } : s));
+              } else {
+                const newStrat = { ...data, userId: user.uid, createdAt: Date.now() };
+                const docRef = await addDoc(collection(db, 'strategies'), newStrat);
+                setStrategies(prev => [...prev, { ...newStrat, id: docRef.id }]);
+              }
+            } catch (e) {
+              console.error(e);
+              alert('Ошибка при сохранении стратегии');
+            }
+          };
+
+          const deleteStrategy = async (id) => {
+            if (confirm('Удалить стратегию?')) {
+              await deleteDoc(doc(db, 'strategies', id));
+              setStrategies(prev => prev.filter(s => s.id !== id));
+            }
+          };
+
           const addNote = async (data) => {
             if (!user) return;
             const newNote = { ...data, userId: user.uid, createdAt: Date.now() };
@@ -410,39 +609,98 @@
               const docRef = await addDoc(collection(db, 'notes'), newNote);
               setNotes(prev => [...prev, { ...newNote, id: docRef.id }]);
             } catch (e) { alert('Ошибка'); }
-          }
+          };
+
           const deleteNote = async (id) => {
             if (confirm('Удалить запись?')) {
               await deleteDoc(doc(db, 'notes', id));
               setNotes(prev => prev.filter(n => n.id !== id));
             }
-          }
+          };
+
           const addReview = async (data) => {
             if (!user) return;
             const newReview = { ...data, userName: user.name, createdAt: Date.now() };
             try {
               const docRef = await addDoc(collection(db, 'reviews'), newReview);
               setReviews(prev => [...prev, { ...newReview, id: docRef.id }]);
-              localStorage.setItem('tradely_rated', 'true'); setShowSurvey(false);
+              localStorage.setItem('tradely_rated', 'true');
+              setShowSurvey(false);
               alert('Спасибо за отзыв!');
             } catch (e) { alert('Ошибка'); }
-          }
+          };
 
-          if (view === 'loading') return <div className="min-h-screen flex items-center justify-center bg-bg text-text">Загрузка...</div>
-          if (view === 'landing') return <LandingPage onStart={() => setView('auth')} onLogin={() => setView('auth')} />
-          if (view === 'auth') return <AuthScreen onBack={() => setView('landing')} />
+          const exportBackupJson = () => {
+            const payload = {
+              exportedAt: new Date().toISOString(),
+              version: 2,
+              settings,
+              discipline,
+              strategies,
+              trades,
+              notes
+            };
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `tradely-backup-${new Date().toISOString().slice(0, 10)}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+          };
+
+          const importBackupJson = async (file) => {
+            if (!file || !user) return;
+            try {
+              const text = await file.text();
+              const data = JSON.parse(text);
+              if (data.settings) setSettings(prev => ({ ...prev, ...data.settings }));
+              if (data.discipline) setDiscipline(data.discipline);
+
+              if (Array.isArray(data.strategies)) {
+                for (const s of data.strategies) {
+                  const { id, ...rest } = s;
+                  const ref = await addDoc(collection(db, 'strategies'), { ...rest, userId: user.uid, createdAt: rest.createdAt || Date.now() });
+                  setStrategies(prev => [...prev, { ...rest, userId: user.uid, id: ref.id }]);
+                }
+              }
+              if (Array.isArray(data.trades)) {
+                for (const tr of data.trades) {
+                  const { id, ...rest } = tr;
+                  const ref = await addDoc(collection(db, 'trades'), { ...rest, userId: user.uid, createdAt: rest.createdAt || Date.now() });
+                  setTrades(prev => [...prev, { ...rest, userId: user.uid, id: ref.id }]);
+                }
+              }
+              if (Array.isArray(data.notes)) {
+                for (const n of data.notes) {
+                  const { id, ...rest } = n;
+                  const ref = await addDoc(collection(db, 'notes'), { ...rest, userId: user.uid, createdAt: rest.createdAt || Date.now() });
+                  setNotes(prev => [...prev, { ...rest, userId: user.uid, id: ref.id }]);
+                }
+              }
+              alert('Бэкап успешно импортирован!');
+            } catch (e) {
+              console.error(e);
+              alert('Ошибка чтения JSON-файла');
+            }
+          };
+
+          if (view === 'loading') return <div className="min-h-screen flex items-center justify-center bg-bg text-text">Загрузка...</div>;
+          if (view === 'landing') return <LandingPage onStart={() => setView('auth')} onLogin={() => setView('auth')} />;
+          if (view === 'auth') return <AuthScreen onBack={() => setView('landing')} />;
 
           const pages = {
-            dashboard: <Dashboard trades={trades} profile={user} setPage={setPage} discipline={discipline} hasOpenTrade={hasOpenTrade} t={t} />,
-            trades: <TradesPage trades={trades} onDelete={deleteTrade} onCloseTrade={closeTrade} onMarkDiscipline={markTradeDiscipline} onViewImage={setFullImage} t={t} />,
-            add: <AddTradePage onAdd={addTrade} onCancel={() => setPage('dashboard')} hasOpenTrade={hasOpenTrade} setPage={setPage} t={t} />,
-            discipline: <DisciplinePage discipline={discipline} setDiscipline={setDiscipline} trades={trades} t={t} />,
+            dashboard: <Dashboard trades={trades} strategies={strategies} profile={user} setPage={setPage} discipline={discipline} hasOpenTrade={hasOpenTrade} t={t} />,
+            trades: <TradesPage trades={trades} strategies={strategies} onDelete={deleteTrade} onCloseTrade={closeTrade} onMarkDiscipline={markTradeDiscipline} onEdit={handleEditTrade} onDuplicate={handleDuplicateTrade} onViewImage={setFullImage} t={t} />,
+            add: <AddTradePage strategies={strategies} editingTrade={editingTrade} draftTrade={draftTrade} onSave={saveTrade} onCancel={() => { setEditingTrade(null); setDraftTrade(null); setPage('dashboard'); }} hasOpenTrade={hasOpenTrade} setPage={setPage} t={t} />,
+            strategies: <StrategiesPage strategies={strategies} trades={trades} onSave={saveStrategy} onDelete={deleteStrategy} onUseStrategy={handleUseStrategy} t={t} />,
+            discipline: <DisciplinePage discipline={discipline} setDiscipline={setDiscipline} t={t} />,
             notes: <NotesPage notes={notes} onAdd={addNote} onDelete={deleteNote} t={t} />,
-            reports: <ReportsPage trades={trades} t={t} />,
+            reports: <ReportsPage trades={trades} strategies={strategies} t={t} />,
             reviews: <ReviewsPage reviews={reviews} onAdd={addReview} t={t} />,
-            profile: <ProfilePage profile={user} trades={trades} settings={settings} setSettings={setSettings} onLogout={handleLogout} t={t} />,
+            profile: <ProfilePage profile={user} trades={trades} strategies={strategies} settings={settings} setSettings={setSettings} onLogout={handleLogout} onExportJson={exportBackupJson} onImportJson={importBackupJson} t={t} />,
             admin: user.email === ADMIN_EMAIL ? <AdminPage users={adminUsers} stats={adminStats} reviews={reviews} /> : null
-          }
+          };
 
           return (
             <div className="min-h-screen flex flex-col bg-bg text-text relative">
@@ -465,16 +723,16 @@
               <div className="md:hidden fixed bottom-0 left-0 w-full bg-panel border-t border-border z-40 flex justify-around items-center pb-safe">
                 <NavBtn active={page==='dashboard'} icon="🏠" label={t.dash} onClick={() => setPage('dashboard')} />
                 <NavBtn active={page==='trades'} icon="💼" label={t.trades} onClick={() => setPage('trades')} />
-                <NavBtn active={page==='add'} icon="➕" label={t.add} onClick={() => setPage('add')} highlight />
-                <NavBtn active={page==='discipline'} icon="🎯" label={t.discipline} onClick={() => setPage('discipline')} />
+                <NavBtn active={page==='add'} icon="➕" label="Запись" onClick={() => { setEditingTrade(null); setDraftTrade(null); setPage('add'); }} highlight />
+                <NavBtn active={page==='strategies'} icon="📚" label="Стратегии" onClick={() => setPage('strategies')} />
                 <NavBtn active={page==='profile'} icon="👤" label={t.profile} onClick={() => setPage('profile')} />
               </div>
 
-              <Sidebar page={page} setPage={setPage} profile={user} onLogout={handleLogout} t={t} isAdmin={user.email === ADMIN_EMAIL} />
+              <Sidebar page={page} setPage={(p) => { if (p === 'add') { setEditingTrade(null); setDraftTrade(null); } setPage(p); }} profile={user} onLogout={handleLogout} t={t} isAdmin={user.email === ADMIN_EMAIL} />
 
               <main className="flex-1 md:ml-64 p-4 md:p-8 pb-24 md:pb-8 flex flex-col items-center">
                 <AnimatePresence mode="wait">
-                  <motion.div key={page} initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} transition={{ duration: 0.3 }} className="w-full max-w-5xl">
+                  <motion.div key={page} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }} transition={{ duration: 0.25 }} className="w-full max-w-5xl">
                     {pages[page]}
                   </motion.div>
                 </AnimatePresence>
@@ -487,17 +745,17 @@
                 </div>
               )}
             </div>
-          )
+          );
         }
 
         function NavBtn({ active, icon, label, onClick, highlight }) {
           return (
-            <button onClick={onClick} className={`flex flex-col items-center justify-center w-full py-2 ${active ? 'text-white' : 'text-muted'} transition-colors relative`}>
-              {highlight && <div className="absolute -top-3 bg-white text-black rounded-full w-10 h-10 flex items-center justify-center text-xl shadow-lg">{icon}</div>}
-              {!highlight && <span className="text-xl mb-1">{icon}</span>}
+            <button onClick={onClick} className={`flex flex-col items-center justify-center w-full py-2 ${active ? 'text-text font-semibold' : 'text-muted'} transition-colors relative`}>
+              {highlight && <div className="absolute -top-3 bg-[var(--accent-bg)] text-[var(--accent-text)] rounded-full w-10 h-10 flex items-center justify-center text-xl shadow-lg border border-border">{icon}</div>}
+              {!highlight && <span className="text-xl mb-0.5">{icon}</span>}
               <span className={`text-[10px] ${highlight ? 'mt-6' : ''}`}>{label}</span>
             </button>
-          )
+          );
         }
 
         function Sidebar({ page, setPage, profile, onLogout, t, isAdmin }) {
@@ -513,8 +771,9 @@
             {
               title: 'Работа',
               items: [
-                { id: 'trades', label: t.trades, icon: '💼' },
                 { id: 'add', label: t.add, icon: '➕' },
+                { id: 'trades', label: t.trades, icon: '💼' },
+                { id: 'strategies', label: t.strategies, icon: '📚' },
                 { id: 'notes', label: t.notes, icon: '📝' },
               ]
             },
@@ -525,7 +784,7 @@
                 { id: 'profile', label: t.profile, icon: '👤' },
               ]
             }
-          ]
+          ];
 
           return (
             <aside className="hidden md:flex md:fixed md:w-64 h-full bg-panel border-r border-border flex-col z-10 transition-colors">
@@ -555,7 +814,7 @@
                     <div className="text-[10px] font-bold text-muted uppercase tracking-wider mb-2 px-4">{group.title}</div>
                     <div className="space-y-1">
                       {group.items.map(m => (
-                        <button key={m.id} onClick={() => setPage(m.id)} className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-lg transition-all duration-200 ${page === m.id ? 'bg-white/10 text-white font-medium shadow-sm' : 'text-muted hover:bg-white/5 hover:text-text'}`}>
+                        <button key={m.id} onClick={() => setPage(m.id)} className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-lg transition-all duration-200 ${page === m.id ? 'bg-[var(--hover-soft)] text-text font-semibold border border-border' : 'text-muted hover-soft hover:text-text border border-transparent'}`}>
                           <span className="text-lg">{m.icon}</span>{m.label}
                         </button>
                       ))}
@@ -573,14 +832,66 @@
                 )}
               </nav>
             </aside>
-          )
+          );
+        }
+
+        function EquityCurve({ trades }) {
+          const points = useMemo(() => {
+            const sorted = [...trades]
+              .filter(tr => tr.status !== 'open')
+              .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+            let acc = 0;
+            const list = [{ label: 'Старт', val: 0 }];
+            sorted.forEach((tr, i) => {
+              const { plUsd } = calcPL(tr);
+              acc += plUsd;
+              list.push({ label: tr.asset || `#${i + 1}`, val: acc });
+            });
+            return list;
+          }, [trades]);
+
+          if (points.length < 2) {
+            return <div className="text-xs text-muted text-center py-6">Закройте минимум 1 сделку, чтобы построить кривую доходности.</div>;
+          }
+
+          const w = 600, h = 150, pad = 16;
+          const vals = points.map(p => p.val);
+          const minV = Math.min(...vals, 0);
+          const maxV = Math.max(...vals, 0);
+          const range = maxV - minV || 1;
+
+          const coords = points.map((p, i) => {
+            const x = pad + (i / (points.length - 1)) * (w - pad * 2);
+            const y = h - pad - ((p.val - minV) / range) * (h - pad * 2);
+            return `${x},${y}`;
+          });
+          const lastVal = vals[vals.length - 1];
+          const stroke = lastVal >= 0 ? 'var(--profit)' : 'var(--loss)';
+          const zeroY = h - pad - ((0 - minV) / range) * (h - pad * 2);
+
+          return (
+            <div className="w-full overflow-x-auto">
+              <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-36 md:h-44">
+                <line x1={pad} y1={zeroY} x2={w - pad} y2={zeroY} stroke="var(--border)" strokeDasharray="4 4" strokeWidth="1" />
+                <polyline fill="none" stroke={stroke} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" points={coords.join(' ')} />
+                {points.map((p, i) => {
+                  const [cx, cy] = coords[i].split(',');
+                  return <circle key={i} cx={cx} cy={cy} r="3" fill={stroke}><title>{p.label}: ${fmt(p.val)}</title></circle>;
+                })}
+              </svg>
+              <div className="flex justify-between text-xs text-muted px-2 mt-1">
+                <span>Мин: ${fmt(minV)}</span>
+                <span className={lastVal >= 0 ? 'text-profit font-bold' : 'text-loss font-bold'}>Итог: ${fmt(lastVal)}</span>
+                <span>Макс: ${fmt(maxV)}</span>
+              </div>
+            </div>
+          );
         }
 
         function LandingPage({ onStart, onLogin }) {
           return (
             <div className="min-h-screen flex flex-col relative overflow-hidden bg-bg transition-colors">
               <div className="absolute inset-0 bg-grid pointer-events-none" />
-              <div className="absolute -bottom-40 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-white opacity-5 blur-[120px] rounded-full pointer-events-none" />
               <header className="relative z-10 flex justify-between items-center p-6 max-w-6xl mx-auto w-full">
                 <div className="flex items-center gap-2">
                   <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-text">
@@ -590,12 +901,11 @@
                   </svg>
                   <div className="text-2xl font-extrabold text-text tracking-tight">Tradely</div>
                 </div>
-                <button onClick={onLogin} className="px-6 py-2 rounded-lg border border-border text-sm font-medium hover:bg-white/5 transition-colors text-text">Войти</button>
+                <button onClick={onLogin} className="px-6 py-2 rounded-lg border border-border text-sm font-medium hover-soft transition-colors text-text">Войти</button>
               </header>
               <main className="relative z-10 flex-1 flex flex-col items-center justify-center text-center px-4 max-w-5xl mx-auto w-full mt-[-40px]">
                 <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8 }}>
                   <div className="mb-10 relative">
-                    <div className="absolute inset-0 bg-gradient-to-t from-bg via-transparent to-transparent z-10"></div>
                     <svg className="w-[300px] md:w-[500px] h-32 mx-auto" viewBox="0 0 500 100" preserveAspectRatio="none">
                       <defs><linearGradient id="chartGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#4ade80" stopOpacity="0.3"/><stop offset="100%" stopColor="#4ade80" stopOpacity="0" /></linearGradient></defs>
                       <path d="M0,80 C50,80 100,60 150,70 C200,80 250,30 300,40 C350,50 400,10 500,20 L500,100 L0,100 Z" fill="url(#chartGrad)" />
@@ -606,41 +916,34 @@
                   <p className="text-lg md:text-xl text-muted mb-10 max-w-2xl mx-auto">Твой личный дневник. Записывай сделки, веди журнал стратегий и анализируй свои ошибки в одном месте.</p>
                   <div className="flex flex-col sm:flex-row gap-4 justify-center">
                     <button onClick={onStart} className="btn-glow font-bold py-4 px-10 rounded-xl text-lg">Зарегистрироваться</button>
-                    <button onClick={onStart} className="border border-border text-text font-bold py-4 px-10 rounded-xl text-lg hover:bg-white/5 transition-colors">Попробовать бесплатно</button>
-                  </div>
-                  <div className="mt-12 flex items-center justify-center gap-8 opacity-50">
-                    <div className="flex items-center gap-2 text-sm"><span className="text-profit text-xl">✓</span> Облачное хранение</div>
-                    <div className="flex items-center gap-2 text-sm"><span className="text-profit text-xl">✓</span> Аналитика P/L</div>
+                    <button onClick={onStart} className="border border-border text-text font-bold py-4 px-10 rounded-xl text-lg hover-soft transition-colors">Попробовать бесплатно</button>
                   </div>
                 </motion.div>
               </main>
-              <footer className="relative z-10 py-8 px-4 text-center mt-12 bg-bg">
-                <p className="text-xs text-muted max-w-2xl mx-auto leading-relaxed">История Tradely: Идея создать этот проект пришла мне в голову, когда я понял, что стандартные таблицы Excel не дают нужной наглядности...</p>
-              </footer>
             </div>
-          )
+          );
         }
 
         function AuthScreen({ onBack }) {
-          const [isLogin, setIsLogin] = useState(true)
-          const [email, setEmail] = useState(''); const [pass, setPass] = useState(''); const [error, setError] = useState('')
-          const [loading, setLoading] = useState(false)
+          const [isLogin, setIsLogin] = useState(true);
+          const [email, setEmail] = useState(''); const [pass, setPass] = useState(''); const [error, setError] = useState('');
+          const [loading, setLoading] = useState(false);
 
           const handleSubmit = async (e) => {
-            e.preventDefault(); setError(''); setLoading(true)
-            if (pass.length < 6) { setError('Пароль должен быть от 6 символов'); setLoading(false); return }
+            e.preventDefault(); setError(''); setLoading(true);
+            if (pass.length < 6) { setError('Пароль должен быть от 6 символов'); setLoading(false); return; }
             try {
-              if (isLogin) await signInWithEmailAndPassword(auth, email, pass)
-              else await createUserWithEmailAndPassword(auth, email, pass)
+              if (isLogin) await signInWithEmailAndPassword(auth, email, pass);
+              else await createUserWithEmailAndPassword(auth, email, pass);
             } catch (err) {
-              if(err.code === 'auth/email-already-in-use') setError('Этот Email уже занят')
-              else if(err.code === 'auth/wrong-password' || err.code === 'auth/user-not-found') setError('Неверный email или пароль')
-              else if(err.code === 'auth/invalid-email') setError('Некорректный email')
-              else setError('Ошибка: ' + err.message)
+              if (err.code === 'auth/email-already-in-use') setError('Этот Email уже занят');
+              else if (err.code === 'auth/wrong-password' || err.code === 'auth/user-not-found') setError('Неверный email или пароль');
+              else if (err.code === 'auth/invalid-email') setError('Некорректный email');
+              else setError('Ошибка: ' + err.message);
             }
-            setLoading(false)
-          }
-          const inputCls = "w-full bg-bg border border-border rounded-lg px-4 py-3 text-text focus:outline-none focus:border-gray-400 transition-colors"
+            setLoading(false);
+          };
+          const inputCls = "w-full bg-bg border border-border rounded-lg px-4 py-3 text-text focus:outline-none focus:border-gray-400 transition-colors";
           return (
             <div className="min-h-screen flex items-center justify-center bg-bg p-4 relative transition-colors">
               <button onClick={onBack} className="absolute top-6 left-4 md:top-8 md:left-8 text-muted hover:text-text flex items-center gap-2">← Назад</button>
@@ -664,7 +967,7 @@
                 </div>
               </div>
             </div>
-          )
+          );
         }
 
         function PeriodFilter({ value, onChange }) {
@@ -672,21 +975,20 @@
             <div className="flex flex-wrap gap-2">
               {PERIODS.map(p => (
                 <button key={p.id} onClick={() => onChange(p.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs md:text-sm font-medium border transition-colors ${value === p.id ? 'bg-white text-black border-white' : 'bg-transparent text-muted border-border hover:text-text hover:border-gray-500'}`}>
+                  className={`px-3 py-1.5 rounded-lg text-xs md:text-sm font-medium border transition-colors ${value === p.id ? 'bg-[var(--accent-bg)] text-[var(--accent-text)] border-[var(--accent-bg)]' : 'bg-transparent text-muted border-border hover:text-text'}`}>
                   {p.label}
                 </button>
               ))}
             </div>
-          )
+          );
         }
 
-        function Dashboard({ trades, profile, setPage, discipline, hasOpenTrade, t }) {
-          const [period, setPeriod] = useState('all')
-          const stats = useMemo(() => calcStats(trades, period), [trades, period])
-          const allStats = useMemo(() => calcStats(trades, 'all'), [trades])
-          const greenCount = (discipline.cells || []).filter(c => c.status === 'green').length
-          const totalCells = (discipline.cells || []).length
-          const discPct = totalCells ? Math.round((greenCount / totalCells) * 100) : 0
+        function Dashboard({ trades, strategies, profile, setPage, discipline, hasOpenTrade, t }) {
+          const [period, setPeriod] = useState('all');
+          const stats = useMemo(() => calcStats(trades, period), [trades, period]);
+          const greenCount = (discipline.cells || []).filter(c => c.status === 'green').length;
+          const totalCells = (discipline.cells || []).length;
+          const discPct = totalCells ? Math.round((greenCount / totalCells) * 100) : 0;
 
           return (
             <div className="space-y-6 anim-fade">
@@ -695,16 +997,18 @@
                   <h2 className="text-3xl md:text-4xl font-bold text-text tracking-tight">Привет, {profile.name}! 👋</h2>
                   <p className="text-muted mt-2 text-base">Рад видеть тебя снова. Вот твой прогресс на сегодня.</p>
                 </div>
-                <div className="flex gap-2 w-full md:w-auto">
-                  <button onClick={() => setPage('discipline')} className="flex-1 md:flex-none border border-border text-text font-bold py-3 px-5 rounded-xl text-sm hover:bg-white/5 transition-colors">
-                    🎯 Дисциплина ({totalCells}/{discipline.targetSize})
+                <div className="flex flex-wrap gap-2 w-full md:w-auto">
+                  <button onClick={() => setPage('strategies')} className="flex-1 md:flex-none border border-border text-text font-bold py-3 px-4 rounded-xl text-sm hover-soft transition-colors">
+                    📚 {t.strategies} ({strategies.length})
                   </button>
-                  <button onClick={() => setPage('add')} className="flex-1 md:flex-none btn-glow font-bold py-3 px-6 rounded-xl text-sm">+ Новая сделка</button>
+                  <button onClick={() => setPage('add')} className="flex-1 md:flex-none btn-glow font-bold py-3 px-6 rounded-xl text-sm">
+                    + {t.add}
+                  </button>
                 </div>
               </header>
 
               {hasOpenTrade && (
-                <div className="bg-amber-500/10 border border-amber-500/30 text-amber-300 px-4 py-3 rounded-xl text-sm flex items-center justify-between gap-4">
+                <div className="bg-amber-500/10 border border-amber-500/30 text-amber-400 px-4 py-3 rounded-xl text-sm flex items-center justify-between gap-4">
                   <span>⚠️ У вас есть незакрытая сделка. Закройте её во вкладке «Сделки», чтобы открыть новую.</span>
                   <button onClick={() => setPage('trades')} className="underline font-bold whitespace-nowrap">Перейти</button>
                 </div>
@@ -715,11 +1019,16 @@
                 <PeriodFilter value={period} onChange={setPeriod} />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                 <Card title="Общий P/L" value={`$${fmt(stats.totalUsd)}`} color={stats.totalUsd >= 0 ? 'text-profit' : 'text-loss'} />
                 <Card title="Всего сделок" value={stats.total} color="text-text" />
                 <Card title="Винрейт" value={`${fmt(stats.winrate, 1)}%`} color="text-text" />
                 <Card title="Дисциплина (серия)" value={`${discPct}%`} color={discPct >= 80 ? 'text-profit' : 'text-text'} />
+              </div>
+
+              <div className="glass-panel p-4 md:p-6 rounded-2xl glow-card">
+                <h3 className="text-base md:text-lg font-medium mb-3 text-text">Кривая доходности (Equity)</h3>
+                <EquityCurve trades={trades.filter(tr => inPeriod(tr, period))} />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -727,45 +1036,200 @@
                 <Card title="Убыточных" value={stats.losses} color="text-loss" />
                 <Card title="БУ (безубыток)" value={stats.be} color="text-muted" />
               </div>
-
-              <div className="glass-panel p-4 md:p-6 rounded-2xl glow-card">
-                <h3 className="text-base md:text-lg font-medium mb-4 text-text">Соотношение за период</h3>
-                <div className="h-4 w-full bg-bg rounded-full overflow-hidden flex border border-border">
-                  <div style={{ width: `${stats.winrate}%` }} className="bg-profit transition-all duration-500" />
-                  <div style={{ width: `${100 - stats.winrate}%` }} className="bg-loss transition-all duration-500" />
-                </div>
-                <div className="flex justify-between text-xs text-muted mt-2">
-                  <span>Win: {fmt(stats.winrate,1)}%</span>
-                  <span>Loss: {fmt(100 - stats.winrate,1)}%</span>
-                </div>
-              </div>
             </div>
-          )
+          );
         }
 
-        function DisciplinePage({ discipline, setDiscipline, trades, t }) {
-          const [customSize, setCustomSize] = useState(discipline.targetSize || 30)
-          const cells = discipline.cells || []
-          const target = discipline.targetSize || 30
-          const greenCount = cells.filter(c => c.status === 'green').length
-          const redCount = cells.filter(c => c.status === 'red').length
-          const filledCount = cells.length
-          const pct = filledCount ? Math.round((greenCount / filledCount) * 100) : 0
+        function StrategiesPage({ strategies, trades, onSave, onDelete, onUseStrategy, t }) {
+          const emptyForm = {
+            name: '',
+            description: '',
+            riskUnit: '%',
+            riskMin: '0.5',
+            riskMax: '',
+            riskUnlimited: true,
+            timeframe: '',
+            checklist: ''
+          };
+          const [form, setForm] = useState(emptyForm);
+          const [editId, setEditId] = useState(null);
+          const set = (k, v) => setForm(p => ({ ...p, [k]: v }));
+          const inputCls = "w-full bg-bg border border-border rounded-lg px-4 py-2.5 text-text focus:outline-none focus:border-gray-400 transition-colors text-sm";
+
+          const handleSubmit = async (e) => {
+            e.preventDefault();
+            if (!form.name.trim()) return;
+            await onSave(form, editId);
+            setForm(emptyForm);
+            setEditId(null);
+          };
+
+          const startEdit = (s) => {
+            setEditId(s.id);
+            setForm({
+              name: s.name || '',
+              description: s.description || '',
+              riskUnit: s.riskUnit || '%',
+              riskMin: s.riskMin ?? '',
+              riskMax: s.riskMax ?? '',
+              riskUnlimited: Boolean(s.riskUnlimited),
+              timeframe: s.timeframe || '',
+              checklist: s.checklist || ''
+            });
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          };
+
+          return (
+            <div className="space-y-6 anim-fade">
+              <header>
+                <h2 className="text-2xl md:text-3xl font-bold text-text">📚 {t.strategies}</h2>
+                <p className="text-muted mt-1 text-sm md:text-base">Описывай свои стратегии, рамки риска (от и до ∞) и правила входа.</p>
+              </header>
+
+              <form onSubmit={handleSubmit} className="glass-panel p-4 md:p-6 rounded-2xl space-y-4">
+                <div className="flex justify-between items-center">
+                  <h3 className="font-bold text-text">{editId ? 'Редактировать стратегию' : 'Новая стратегия'}</h3>
+                  {editId && <button type="button" onClick={() => { setEditId(null); setForm(emptyForm); }} className="text-xs text-muted hover:text-text">Отмена</button>}
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="p-3 bg-bg rounded-xl border border-border">
+                    <label className="text-xs text-muted uppercase tracking-wider font-bold block mb-1.5">Название стратегии</label>
+                    <input value={form.name} onChange={e => set('name', e.target.value)} required placeholder="Например: Пробой уровней 4H" className={inputCls} />
+                  </div>
+                  <div className="p-3 bg-bg rounded-xl border border-border">
+                    <label className="text-xs text-muted uppercase tracking-wider font-bold block mb-1.5">Таймфрейм / Сессия</label>
+                    <input value={form.timeframe} onChange={e => set('timeframe', e.target.value)} placeholder="Например: 15m–1H, Лондон/Нью-Йорк" className={inputCls} />
+                  </div>
+                </div>
+
+                <div className="p-3 bg-bg rounded-xl border border-border space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-xs text-muted uppercase tracking-wider font-bold">Риск-менеджмент (диапазон)</label>
+                    <div className="flex gap-2">
+                      <button type="button" onClick={() => set('riskUnit', '%')} className={`px-2.5 py-1 rounded text-xs font-bold border ${form.riskUnit === '%' ? 'bg-[var(--accent-bg)] text-[var(--accent-text)] border-[var(--accent-bg)]' : 'border-border text-muted'}`}>%</button>
+                      <button type="button" onClick={() => set('riskUnit', 'usd')} className={`px-2.5 py-1 rounded text-xs font-bold border ${form.riskUnit === 'usd' ? 'bg-[var(--accent-bg)] text-[var(--accent-text)] border-[var(--accent-bg)]' : 'border-border text-muted'}`}>$</button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-center">
+                    <div>
+                      <span className="text-xs text-muted block mb-1">От ({form.riskUnit === 'usd' ? '$' : '%'})</span>
+                      <input type="number" step="any" value={form.riskMin} onChange={e => set('riskMin', e.target.value)} placeholder="0.5" className={inputCls} />
+                    </div>
+                    <div>
+                      <span className="text-xs text-muted block mb-1">До ({form.riskUnlimited ? '∞' : (form.riskUnit === 'usd' ? '$' : '%')})</span>
+                      <input type="number" step="any" value={form.riskMax} onChange={e => set('riskMax', e.target.value)} disabled={form.riskUnlimited} placeholder={form.riskUnlimited ? '∞ Бесконечно' : '2'} className={inputCls + (form.riskUnlimited ? ' opacity-50' : '')} />
+                    </div>
+                    <label className="flex items-center gap-2 cursor-pointer sm:mt-5">
+                      <input type="checkbox" checked={form.riskUnlimited} onChange={e => set('riskUnlimited', e.target.checked)} className="w-4 h-4" />
+                      <span className="text-sm text-text">Без верхнего потолка (∞)</span>
+                    </label>
+                  </div>
+                </div>
+
+                <div className="p-3 bg-bg rounded-xl border border-border">
+                  <label className="text-xs text-muted uppercase tracking-wider font-bold block mb-1.5">Описание стратегии для себя</label>
+                  <textarea value={form.description} onChange={e => set('description', e.target.value)} rows="3" placeholder="Контекст рынка, где искать точку входа, когда пропускать сетап..." className={inputCls + " resize-none"} />
+                </div>
+
+                <div className="p-3 bg-bg rounded-xl border border-border">
+                  <label className="text-xs text-muted uppercase tracking-wider font-bold block mb-1.5">Чек-лист входа (каждое правило с новой строки)</label>
+                  <textarea value={form.checklist} onChange={e => set('checklist', e.target.value)} rows="3" placeholder={"Есть чёткий уровень\nПодтверждение на объёмах\nСтоп за локальным минимумом"} className={inputCls + " resize-none"} />
+                </div>
+
+                <button type="submit" className="btn-glow font-bold py-2.5 px-6 rounded-xl text-sm">
+                  {editId ? 'Сохранить изменения' : 'Добавить стратегию'}
+                </button>
+              </form>
+
+              {strategies.length === 0 ? (
+                <div className="text-center p-10 border border-border border-dashed rounded-2xl text-muted text-sm">
+                  Пока нет ни одной стратегии. Создайте первую выше!
+                </div>
+              ) : (
+                <div className="grid gap-4 md:grid-cols-2">
+                  {strategies.map(s => {
+                    const stratTrades = trades.filter(tr => tr.strategyId === s.id);
+                    const sStats = calcStats(stratTrades, 'all');
+                    const rules = (s.checklist || '').split('\n').map(r => r.trim()).filter(Boolean);
+                    return (
+                      <div key={s.id} className="glass-panel p-5 rounded-2xl flex flex-col gap-3 glow-card">
+                        <div className="flex justify-between items-start gap-2">
+                          <div>
+                            <h3 className="text-lg font-bold text-text">{s.name}</h3>
+                            {s.timeframe && <div className="text-xs text-muted mt-0.5">{s.timeframe}</div>}
+                          </div>
+                          <span className="px-2.5 py-1 rounded-lg bg-bg border border-border text-xs font-bold text-text whitespace-nowrap">
+                            Риск: {formatRiskRange(s)}
+                          </span>
+                        </div>
+
+                        {s.description && (
+                          <div className="p-3 bg-bg rounded-xl border border-border/70 text-sm text-text/90 whitespace-pre-wrap">
+                            {s.description}
+                          </div>
+                        )}
+
+                        {rules.length > 0 && (
+                          <div className="p-3 bg-bg rounded-xl border border-border/70 space-y-1">
+                            <div className="text-[10px] uppercase tracking-wider text-muted font-bold mb-1">Чек-лист</div>
+                            {rules.map((r, i) => (
+                              <div key={i} className="text-xs text-text/85 flex items-start gap-2">
+                                <span className="text-profit">✓</span><span>{r}</span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        <div className="flex flex-wrap gap-3 text-xs text-muted pt-1">
+                          <span>Сделок: <strong className="text-text">{sStats.total}</strong></span>
+                          <span>Винрейт: <strong className="text-text">{fmt(sStats.winrate, 1)}%</strong></span>
+                          <span>P/L: <strong className={sStats.totalUsd >= 0 ? 'text-profit' : 'text-loss'}>${fmt(sStats.totalUsd)}</strong></span>
+                        </div>
+
+                        <div className="flex flex-wrap gap-2 pt-2 border-t border-border/60 mt-auto">
+                          <button onClick={() => onUseStrategy(s)} className="flex-1 btn-glow font-bold py-2 px-3 rounded-lg text-xs">
+                            ➕ Взять в сделку
+                          </button>
+                          <button onClick={() => startEdit(s)} className="px-3 py-2 border border-border rounded-lg text-xs text-text hover-soft">
+                            Изменить
+                          </button>
+                          <button onClick={() => onDelete(s.id)} className="px-3 py-2 border border-border rounded-lg text-xs text-muted hover:text-loss hover:border-loss">
+                            Удалить
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        }
+
+        function DisciplinePage({ discipline, setDiscipline, t }) {
+          const [customSize, setCustomSize] = useState(discipline.targetSize || 30);
+          const cells = discipline.cells || [];
+          const target = discipline.targetSize || 30;
+          const greenCount = cells.filter(c => c.status === 'green').length;
+          const redCount = cells.filter(c => c.status === 'red').length;
+          const filledCount = cells.length;
+          const pct = filledCount ? Math.round((greenCount / filledCount) * 100) : 0;
 
           const applySize = () => {
-            const n = Math.max(5, Math.min(200, parseInt(customSize) || 30))
-            setCustomSize(n)
+            const n = Math.max(5, Math.min(200, parseInt(customSize) || 30));
+            setCustomSize(n);
             setDiscipline(prev => ({
               ...prev,
               targetSize: n,
               cells: (prev.cells || []).slice(0, n)
-            }))
-          }
+            }));
+          };
 
           const addManualCell = (status) => {
             if (cells.length >= target) {
-              alert(`Серия из ${target} сделок уже заполнена!`)
-              return
+              alert(`Серия из ${target} сделок уже заполнена!`);
+              return;
             }
             const newCell = {
               id: 'manual_' + Date.now(),
@@ -773,27 +1237,27 @@
               asset: 'Вручную',
               status,
               date: new Date().toISOString().slice(0, 10)
-            }
+            };
             setDiscipline(prev => ({
               ...prev,
               cells: [...(prev.cells || []), newCell]
-            }))
-          }
+            }));
+          };
 
           const toggleCell = (idx) => {
-            if (idx >= cells.length) return
+            if (idx >= cells.length) return;
             setDiscipline(prev => {
-              const next = [...(prev.cells || [])]
-              next[idx] = { ...next[idx], status: next[idx].status === 'green' ? 'red' : 'green' }
-              return { ...prev, cells: next }
-            })
-          }
+              const next = [...(prev.cells || [])];
+              next[idx] = { ...next[idx], status: next[idx].status === 'green' ? 'red' : 'green' };
+              return { ...prev, cells: next };
+            });
+          };
 
           const resetSeries = () => {
             if (confirm('Очистить все ячейки текущей серии дисциплины?')) {
-              setDiscipline(prev => ({ ...prev, cells: [] }))
+              setDiscipline(prev => ({ ...prev, cells: [] }));
             }
-          }
+          };
 
           return (
             <div className="space-y-6 anim-fade">
@@ -807,7 +1271,6 @@
                 </button>
               </header>
 
-              {/* Статистика */}
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <Card title="Размер серии" value={`${filledCount} / ${target}`} color="text-text" />
                 <Card title="По стратегии (🟢)" value={greenCount} color="text-profit" />
@@ -815,7 +1278,6 @@
                 <Card title="% Дисциплины" value={`${pct}%`} color={pct >= 80 ? 'text-profit' : pct >= 50 ? 'text-amber-400' : 'text-loss'} />
               </div>
 
-              {/* Настройка размера серии */}
               <div className="glass-panel p-4 md:p-6 rounded-2xl space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
                   <div className="flex-1">
@@ -823,7 +1285,7 @@
                     <div className="flex flex-wrap gap-2 mb-3">
                       {[10, 20, 30, 50, 100].map(preset => (
                         <button key={preset} onClick={() => { setCustomSize(preset); setDiscipline(prev => ({ ...prev, targetSize: preset, cells: (prev.cells || []).slice(0, preset) })); }}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${target === preset ? 'bg-white text-black border-white' : 'bg-transparent text-muted border-border hover:text-text'}`}>
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${target === preset ? 'bg-[var(--accent-bg)] text-[var(--accent-text)] border-[var(--accent-bg)]' : 'bg-transparent text-muted border-border hover:text-text'}`}>
                           {preset} сделок
                         </button>
                       ))}
@@ -831,12 +1293,12 @@
                     <div className="flex gap-2">
                       <input type="number" min="5" max="200" value={customSize} onChange={e => setCustomSize(e.target.value)}
                         className="w-28 bg-bg border border-border rounded-lg px-3 py-2 text-sm text-text focus:outline-none focus:border-gray-400" />
-                      <button onClick={applySize} className="px-4 py-2 bg-white/10 hover:bg-white/20 text-text rounded-lg text-sm font-medium transition-colors">
+                      <button onClick={applySize} className="px-4 py-2 border border-border hover-soft text-text rounded-lg text-sm font-medium transition-colors">
                         Применить
                       </button>
                     </div>
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <button onClick={() => addManualCell('green')} className="px-4 py-2.5 bg-profit/20 border border-profit/40 text-profit rounded-xl text-sm font-bold hover:bg-profit/30 transition-colors">
                       + 🟢 По стратегии
                     </button>
@@ -847,7 +1309,6 @@
                 </div>
               </div>
 
-              {/* Сетка ячеек */}
               <div className="glass-panel p-4 md:p-6 rounded-2xl">
                 <div className="flex justify-between items-center mb-4">
                   <h3 className="font-bold text-text">Ячейки серии ({filledCount} из {target})</h3>
@@ -855,9 +1316,9 @@
                 </div>
                 <div className="cell-grid">
                   {Array.from({ length: target }).map((_, idx) => {
-                    const cell = cells[idx]
-                    const isGreen = cell?.status === 'green'
-                    const isRed = cell?.status === 'red'
+                    const cell = cells[idx];
+                    const isGreen = cell?.status === 'green';
+                    const isRed = cell?.status === 'red';
                     return (
                       <button
                         key={idx}
@@ -865,31 +1326,60 @@
                         title={cell ? `${cell.asset || 'Сделка'} • ${cell.date || ''} • ${isGreen ? 'По стратегии' : 'Не по стратегии'}` : `Ячейка #${idx + 1} (пусто)`}
                         className={`h-10 rounded-lg border text-xs font-bold flex items-center justify-center transition-all ${
                           isGreen
-                            ? 'bg-profit/25 border-profit text-profit shadow-[0_0_12px_rgba(74,222,128,0.2)] hover:scale-105'
+                            ? 'bg-profit/25 border-profit text-profit hover:scale-105'
                             : isRed
-                            ? 'bg-loss/25 border-loss text-loss shadow-[0_0_12px_rgba(248,113,113,0.2)] hover:scale-105'
+                            ? 'bg-loss/25 border-loss text-loss hover:scale-105'
                             : 'bg-bg border-border text-muted/40'
                         }`}
                       >
                         {idx + 1}
                       </button>
-                    )
+                    );
                   })}
                 </div>
               </div>
             </div>
-          )
+          );
         }
 
-        function TradesPage({ trades, onDelete, onCloseTrade, onMarkDiscipline, onViewImage, t }) {
-          const [period, setPeriod] = useState('all')
+        function TradesPage({ trades, strategies, onDelete, onCloseTrade, onMarkDiscipline, onEdit, onDuplicate, onViewImage, t }) {
+          const [period, setPeriod] = useState('all');
+          const [search, setSearch] = useState('');
+          const [statusFilter, setStatusFilter] = useState('all');
+          const [resultFilter, setResultFilter] = useState('all');
+          const [stratFilter, setStratFilter] = useState('all');
+          const [riskFilter, setRiskFilter] = useState('all');
+
           const filtered = useMemo(() => {
+            const q = search.trim().toLowerCase();
             return trades
               .filter(tr => inPeriod(tr, period))
-              .sort((a,b) => (b.createdAt||0) - (a.createdAt||0))
-          }, [trades, period])
+              .filter(tr => {
+                if (!q) return true;
+                return (tr.asset || '').toLowerCase().includes(q)
+                  || (tr.setupName || '').toLowerCase().includes(q)
+                  || (tr.levels || '').toLowerCase().includes(q);
+              })
+              .filter(tr => statusFilter === 'all' ? true : (tr.status === statusFilter || (statusFilter === 'closed' && !tr.status)))
+              .filter(tr => resultFilter === 'all' ? true : tradeResult(tr) === resultFilter)
+              .filter(tr => stratFilter === 'all' ? true : tr.strategyId === stratFilter)
+              .filter(tr => riskFilter === 'all' ? true : (riskFilter === 'violated' ? tr.followRisk === false : tr.followRisk === true))
+              .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+          }, [trades, period, search, statusFilter, resultFilter, stratFilter, riskFilter]);
 
-          const stats = useMemo(() => calcStats(trades, period), [trades, period])
+          const stats = useMemo(() => {
+            let totalUsd = 0, wins = 0, losses = 0;
+            filtered.forEach(tr => {
+              totalUsd += calcPL(tr).plUsd;
+              const r = tradeResult(tr);
+              if (r === 'win') wins++;
+              else if (r === 'loss') losses++;
+            });
+            const counted = wins + losses;
+            return { total: filtered.length, totalUsd, winrate: counted ? (wins / counted) * 100 : 0 };
+          }, [filtered]);
+
+          const selCls = "bg-bg border border-border rounded-lg px-3 py-2 text-xs md:text-sm text-text focus:outline-none";
 
           return (
             <div className="space-y-6">
@@ -900,59 +1390,104 @@
                 </div>
               </header>
 
-              <div className="glass-panel p-4 rounded-2xl">
-                <div className="text-xs text-muted mb-2 font-medium uppercase tracking-wider">Период</div>
+              <div className="glass-panel p-4 rounded-2xl space-y-3">
+                <div className="text-xs text-muted font-medium uppercase tracking-wider">Период и фильтры</div>
                 <PeriodFilter value={period} onChange={setPeriod} />
-                <div className="mt-3 flex flex-wrap gap-4 text-xs md:text-sm">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 pt-2">
+                  <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Поиск: актив, сетап, уровни..." className={selCls} />
+                  <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className={selCls}>
+                    <option value="all">Все статусы</option>
+                    <option value="open">Открытые</option>
+                    <option value="closed">Закрытые</option>
+                  </select>
+                  <select value={resultFilter} onChange={e => setResultFilter(e.target.value)} className={selCls}>
+                    <option value="all">Любой исход</option>
+                    <option value="win">Win (прибыль)</option>
+                    <option value="loss">Loss (убыток)</option>
+                    <option value="be">БУ (безубыток)</option>
+                  </select>
+                  <select value={stratFilter} onChange={e => setStratFilter(e.target.value)} className={selCls}>
+                    <option value="all">Все стратегии</option>
+                    {strategies.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  </select>
+                  <select value={riskFilter} onChange={e => setRiskFilter(e.target.value)} className={selCls}>
+                    <option value="all">Риск: любой</option>
+                    <option value="ok">Риск соблюдён</option>
+                    <option value="violated">Нарушение риска</option>
+                  </select>
+                </div>
+                <div className="pt-1 flex flex-wrap gap-4 text-xs md:text-sm">
                   <span className="text-muted">Сделок: <span className="text-text font-bold">{stats.total}</span></span>
-                  <span className="text-muted">Винрейт: <span className="text-text font-bold">{fmt(stats.winrate,1)}%</span></span>
+                  <span className="text-muted">Винрейт: <span className="text-text font-bold">{fmt(stats.winrate, 1)}%</span></span>
                   <span className="text-muted">P/L: <span className={stats.totalUsd >= 0 ? 'text-profit font-bold' : 'text-loss font-bold'}>${fmt(stats.totalUsd)}</span></span>
                 </div>
               </div>
 
               {filtered.length === 0 ? (
-                <div className="text-center p-8 md:p-12 border border-border border-dashed rounded-xl text-muted text-sm md:text-base">За выбранный период сделок нет.</div>
+                <div className="text-center p-8 md:p-12 border border-border border-dashed rounded-xl text-muted text-sm md:text-base">По заданным фильтрам сделок нет.</div>
               ) : (
                 <div className="grid gap-3">
                   {filtered.map((trade, idx) => {
-                    const { plUsd, plPct } = calcPL(trade)
-                    const res = tradeResult(trade)
-                    const isOpen = trade.status === 'open'
-                    const color = isOpen ? 'text-amber-400' : (res === 'win' ? 'text-profit' : res === 'loss' ? 'text-loss' : 'text-muted')
-                    const barColor = isOpen ? 'bg-amber-400' : (res === 'win' ? 'bg-profit' : res === 'loss' ? 'bg-loss' : 'bg-muted')
+                    const { plUsd, plPct } = calcPL(trade);
+                    const res = tradeResult(trade);
+                    const isOpen = trade.status === 'open';
+                    const color = isOpen ? 'text-amber-400' : (res === 'win' ? 'text-profit' : res === 'loss' ? 'text-loss' : 'text-muted');
+                    const barColor = isOpen ? 'bg-amber-400' : (res === 'win' ? 'bg-profit' : res === 'loss' ? 'bg-loss' : 'bg-muted');
+                    const stratObj = strategies.find(s => s.id === trade.strategyId);
+                    const rrVal = calcRR(trade.entry, trade.stopLoss, trade.takeProfit, trade.direction);
                     return (
-                      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: idx * 0.03 }} key={trade.id} className="glass-panel rounded-xl p-4 flex flex-col gap-3 glow-card">
+                      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: idx * 0.02 }} key={trade.id} className="glass-panel rounded-xl p-4 flex flex-col gap-3 glow-card">
                         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                           <div className="flex items-center gap-4 w-full sm:w-auto">
-                            <div className={`w-2 h-10 rounded-full ${barColor}`} />
+                            <div className={`w-2 h-12 rounded-full ${barColor}`} />
                             <div>
                               <div className="font-bold text-lg text-text flex items-center flex-wrap gap-2">
                                 {trade.asset}
-                                {isOpen && <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded-full font-bold">ОТКРЫТА</span>}
-                                {trade.breakeven && <span className="text-[10px] bg-muted/30 text-muted px-2 py-0.5 rounded-full font-bold">БУ</span>}
-                                {trade.mode === 'lots' && <span className="text-[10px] bg-white/10 text-text px-2 py-0.5 rounded-full font-bold">{trade.lot} лот</span>}
+                                {trade.setupName && <span className="text-xs font-normal text-muted">• {trade.setupName}</span>}
+                                {isOpen && <span className="text-[10px] bg-amber-500/20 text-amber-400 border border-amber-500/30 px-2 py-0.5 rounded-full font-bold">ОТКРЫТА</span>}
+                                {trade.breakeven && <span className="text-[10px] bg-muted/20 text-muted px-2 py-0.5 rounded-full font-bold">БУ</span>}
+                                {stratObj && <span className="text-[10px] bg-bg border border-border text-text px-2 py-0.5 rounded-full">📚 {stratObj.name}</span>}
+                                {rrVal && <span className="text-[10px] bg-bg border border-border text-muted px-2 py-0.5 rounded-full">R:R 1:{fmt(rrVal, 2)}</span>}
                                 {trade.image && <span className="text-sm cursor-pointer hover:opacity-70" onClick={() => onViewImage(trade.image)} title="Посмотреть график">📸</span>}
                               </div>
                               <div className="text-xs text-muted">{trade.date} • {trade.direction === 'long' ? 'Long' : 'Short'} • {trade.noLeverage ? 'Без плеча' : `x${trade.leverage}`}</div>
                             </div>
                           </div>
-                          <div className="flex items-center justify-between sm:justify-end gap-4 w-full sm:w-auto border-t sm:border-t-0 border-border pt-3 sm:pt-0">
-                            <div className="text-left sm:text-right">
+                          <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto border-t sm:border-t-0 border-border pt-3 sm:pt-0">
+                            <div className="text-left sm:text-right mr-2">
                               <div className={`font-bold ${color}`}>
                                 {isOpen ? 'В процессе' : (res === 'be' ? 'БУ' : `${plUsd >= 0 ? '+' : ''}${fmt(plUsd)}$`)}
                               </div>
-                              <div className="text-xs text-muted">Вход: {trade.entry || '—'} / Выход: {trade.exit || '—'} {!isOpen && `• ${fmt(plPct,2)}%`}</div>
+                              <div className="text-xs text-muted">Вход: {trade.entry || '—'} / Выход: {trade.exit || '—'} {!isOpen && `• ${fmt(plPct, 2)}%`}</div>
                             </div>
                             {isOpen && (
-                              <button onClick={() => onCloseTrade(trade)} className="px-3 py-1.5 bg-amber-500/20 border border-amber-500/40 text-amber-300 rounded-lg text-xs font-bold hover:bg-amber-500/30 transition-colors">
+                              <button onClick={() => onCloseTrade(trade)} className="px-3 py-1.5 bg-amber-500/20 border border-amber-500/40 text-amber-400 rounded-lg text-xs font-bold hover:bg-amber-500/30 transition-colors">
                                 Закрыть
                               </button>
                             )}
-                            <button onClick={() => onDelete(trade.id)} className="text-muted hover:text-loss p-2 text-lg" title="Удалить сделку">✕</button>
+                            <button onClick={() => onEdit(trade)} className="px-2.5 py-1.5 border border-border rounded-lg text-xs text-text hover-soft" title="Редактировать">✏️</button>
+                            <button onClick={() => onDuplicate(trade)} className="px-2.5 py-1.5 border border-border rounded-lg text-xs text-text hover-soft" title="Дублировать">📋</button>
+                            <button onClick={() => onDelete(trade.id)} className="text-muted hover:text-loss p-1.5 text-base" title="Удалить сделку">✕</button>
                           </div>
                         </div>
 
-                        {/* Нижняя панель: чек-лист и кнопки Дисциплины (Зелёный / Красный) */}
+                        {(trade.levels || trade.review) && (
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
+                            {trade.levels && (
+                              <div className="p-2.5 bg-bg rounded-lg border border-border/70">
+                                <div className="text-[10px] uppercase tracking-wider text-muted font-bold mb-1">Уровни / зоны</div>
+                                <div className="text-text/90 whitespace-pre-wrap">{trade.levels}</div>
+                              </div>
+                            )}
+                            {trade.review && (
+                              <div className="p-2.5 bg-bg rounded-lg border border-border/70">
+                                <div className="text-[10px] uppercase tracking-wider text-muted font-bold mb-1">Разбор сделки</div>
+                                <div className="text-text/90 whitespace-pre-wrap">{trade.review}</div>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
                         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/60 text-xs">
                           <div className="flex flex-wrap gap-3 text-muted">
                             <span>По стратегии: <strong className={trade.byStrategy === true ? 'text-profit' : trade.byStrategy === false ? 'text-loss' : 'text-muted'}>{trade.byStrategy === true ? 'Да' : trade.byStrategy === false ? 'Нет' : '—'}</strong></span>
@@ -975,37 +1510,37 @@
                           </div>
                         </div>
                       </motion.div>
-                    )
+                    );
                   })}
                 </div>
               )}
             </div>
-          )
+          );
         }
 
         function LotCalculatorInline({ onClose }) {
-          const [lot, setLot] = useState(0.1)
-          const [direction, setDirection] = useState('long')
-          const [entry, setEntry] = useState('')
-          const [exit, setExit] = useState('')
+          const [lot, setLot] = useState(0.1);
+          const [direction, setDirection] = useState('long');
+          const [entry, setEntry] = useState('');
+          const [exit, setExit] = useState('');
 
           const lots = useMemo(() => {
-            const arr = []
-            for (let l = 0.1; l <= 10.0001; l += 0.1) arr.push(Number(l.toFixed(1)))
-            return arr
-          }, [])
+            const arr = [];
+            for (let l = 0.1; l <= 10.0001; l += 0.1) arr.push(Number(l.toFixed(1)));
+            return arr;
+          }, []);
 
           const result = useMemo(() => {
-            const e = parseFloat(entry); const x = parseFloat(exit)
-            if (!e || !x) return { usd: 0, pct: 0 }
-            let diff = x - e
-            if (direction === 'short') diff = -diff
-            const pct = (diff / e) * 100
-            const usd = diff * lot
-            return { usd, pct }
-          }, [entry, exit, direction, lot])
+            const e = parseFloat(entry); const x = parseFloat(exit);
+            if (!e || !x) return { usd: 0, pct: 0 };
+            let diff = x - e;
+            if (direction === 'short') diff = -diff;
+            const pct = (diff / e) * 100;
+            const usd = diff * lot;
+            return { usd, pct };
+          }, [entry, exit, direction, lot]);
 
-          const isProfit = result.usd >= 0
+          const isProfit = result.usd >= 0;
 
           return (
             <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4" onClick={onClose}>
@@ -1017,22 +1552,22 @@
 
                 <div>
                   <label className="text-sm text-muted mb-1 block">Размер лота</label>
-                  <select value={lot} onChange={e => setLot(parseFloat(e.target.value))} className="w-full bg-bg border border-border rounded-lg px-4 py-3 text-text focus:outline-none focus:border-gray-400">
+                  <select value={lot} onChange={e => setLot(parseFloat(e.target.value))} className="w-full bg-bg border border-border rounded-lg px-4 py-3 text-text focus:outline-none">
                     {lots.map(l => <option key={l} value={l}>{l.toFixed(1)}</option>)}
                   </select>
                 </div>
 
                 <div>
                   <label className="text-sm text-muted mb-1 block">Направление</label>
-                  <select value={direction} onChange={e => setDirection(e.target.value)} className="w-full bg-bg border border-border rounded-lg px-4 py-3 text-text focus:outline-none focus:border-gray-400">
+                  <select value={direction} onChange={e => setDirection(e.target.value)} className="w-full bg-bg border border-border rounded-lg px-4 py-3 text-text focus:outline-none">
                     <option value="long">Long</option>
                     <option value="short">Short</option>
                   </select>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
-                  <div><label className="text-sm text-muted mb-1 block">Цена входа</label><input type="number" step="any" value={entry} onChange={e => setEntry(e.target.value)} placeholder="15" className="w-full bg-bg border border-border rounded-lg px-4 py-3 text-text focus:outline-none focus:border-gray-400" /></div>
-                  <div><label className="text-sm text-muted mb-1 block">Цена выхода</label><input type="number" step="any" value={exit} onChange={e => setExit(e.target.value)} placeholder="10" className="w-full bg-bg border border-border rounded-lg px-4 py-3 text-text focus:outline-none focus:border-gray-400" /></div>
+                  <div><label className="text-sm text-muted mb-1 block">Цена входа</label><input type="number" step="any" value={entry} onChange={e => setEntry(e.target.value)} placeholder="15" className="w-full bg-bg border border-border rounded-lg px-4 py-3 text-text focus:outline-none" /></div>
+                  <div><label className="text-sm text-muted mb-1 block">Цена выхода</label><input type="number" step="any" value={exit} onChange={e => setExit(e.target.value)} placeholder="10" className="w-full bg-bg border border-border rounded-lg px-4 py-3 text-text focus:outline-none" /></div>
                 </div>
 
                 <div className={`rounded-xl p-4 border ${isProfit ? 'border-profit/40 bg-profit/10' : 'border-loss/40 bg-loss/10'}`}>
@@ -1042,17 +1577,20 @@
                   </div>
                   <div className="text-xs text-muted mt-1">Движение: {fmt(result.pct, 2)}%</div>
                 </div>
-
-                <p className="text-xs text-muted leading-relaxed">
-                  Формула: (Цена выхода − Цена входа) × Лот. Для шорта знак инвертируется.
-                </p>
               </div>
             </div>
-          )
+          );
         }
 
-        function AddTradePage({ onAdd, onCancel, hasOpenTrade, setPage, t }) {
-          const [f, setF] = useState({
+        function AddTradePage({ strategies, editingTrade, draftTrade, onSave, onCancel, hasOpenTrade, setPage, t }) {
+          const base = {
+            templateId: 'quick',
+            setupName: '',
+            levels: '',
+            stopLoss: '',
+            takeProfit: '',
+            review: '',
+            strategyId: '',
             asset: '', market: 'crypto', direction: 'long', entry: '', exit: '',
             mode: 'usd', riskUsd: '', lot: 0.1, noLeverage: true, leverage: '', breakeven: false,
             date: new Date().toISOString().slice(0, 10), image: null,
@@ -1060,37 +1598,67 @@
             byStrategy: null,
             followRisk: null,
             disciplineMark: null
-          })
-          const [isProcessing, setIsProcessing] = useState(false)
-          const [showCalc, setShowCalc] = useState(false)
-          const set = (k, v) => setF(p => ({ ...p, [k]: v }))
+          };
+
+          const [f, setF] = useState(() => {
+            if (editingTrade) return { ...base, ...editingTrade };
+            if (draftTrade) return { ...base, ...draftTrade };
+            return base;
+          });
+          const [isProcessing, setIsProcessing] = useState(false);
+          const [showCalc, setShowCalc] = useState(false);
+          const set = (k, v) => setF(p => ({ ...p, [k]: v }));
+
+          const selectedStrategy = useMemo(() => strategies.find(s => s.id === f.strategyId), [strategies, f.strategyId]);
+          const rrValue = useMemo(() => calcRR(f.entry, f.stopLoss, f.takeProfit, f.direction), [f.entry, f.stopLoss, f.takeProfit, f.direction]);
+
+          const riskWarning = useMemo(() => {
+            if (!selectedStrategy || f.mode !== 'usd' || !f.riskUsd) return null;
+            if (selectedStrategy.riskUnit !== 'usd') return null;
+            const val = parseFloat(f.riskUsd);
+            if (isNaN(val)) return null;
+            const minV = parseFloat(selectedStrategy.riskMin);
+            const maxV = selectedStrategy.riskUnlimited ? Infinity : parseFloat(selectedStrategy.riskMax);
+            if (!isNaN(minV) && val < minV) return `Риск ниже минимума стратегии ($${minV}).`;
+            if (!isNaN(maxV) && val > maxV) return `Риск выше лимита стратегии ($${maxV}).`;
+            return null;
+          }, [selectedStrategy, f.mode, f.riskUsd]);
+
+          const applyTemplate = (tpl) => {
+            setF(prev => ({
+              ...prev,
+              templateId: tpl.id,
+              setupName: tpl.setupName || prev.setupName,
+              levels: tpl.levels || prev.levels
+            }));
+          };
 
           const lots = useMemo(() => {
-            const arr = []
-            for (let l = 0.1; l <= 10.0001; l += 0.1) arr.push(Number(l.toFixed(1)))
-            return arr
-          }, [])
+            const arr = [];
+            for (let l = 0.1; l <= 10.0001; l += 0.1) arr.push(Number(l.toFixed(1)));
+            return arr;
+          }, []);
 
           const handleImageUpload = async (e) => {
-            const file = e.target.files[0]; if (!file) return; setIsProcessing(true)
-            try { const b64 = await compressImage(file); set('image', b64) } catch { alert('Ошибка') }
-            setIsProcessing(false)
-          }
+            const file = e.target.files[0]; if (!file) return; setIsProcessing(true);
+            try { const b64 = await compressImage(file); set('image', b64); } catch { alert('Ошибка'); }
+            setIsProcessing(false);
+          };
 
           const handleSubmit = (e) => {
-            e.preventDefault()
-            if (hasOpenTrade) return
-            if (!f.asset) return
+            e.preventDefault();
+            if (!editingTrade && hasOpenTrade) return;
+            if (!f.asset) return;
             if (f.byStrategy === null || f.followRisk === null) {
-              alert('Ответьте на оба вопроса чек-листа дисциплины!')
-              return
+              alert('Ответьте на оба вопроса чек-листа дисциплины!');
+              return;
             }
-            onAdd(f)
-          }
+            onSave(f, editingTrade ? editingTrade.id : null);
+          };
 
-          const inputCls = "w-full bg-bg border border-border rounded-lg px-4 py-3 text-text focus:outline-none focus:border-gray-400 transition-colors text-sm md:text-base"
+          const inputCls = "w-full bg-bg border border-border rounded-lg px-4 py-2.5 text-text focus:outline-none focus:border-gray-400 transition-colors text-sm md:text-base";
 
-          if (hasOpenTrade) {
+          if (!editingTrade && hasOpenTrade) {
             return (
               <div className="max-w-xl mx-auto space-y-6 anim-fade">
                 <div className="glass-panel p-8 rounded-2xl border border-amber-500/40 text-center space-y-4">
@@ -1102,22 +1670,51 @@
                   </button>
                 </div>
               </div>
-            )
+            );
           }
 
           return (
-            <div className="max-w-2xl mx-auto space-y-6">
-              <div className="flex justify-between items-center">
-                <button onClick={() => setShowCalc(true)} className="flex items-center gap-2 px-4 py-2 rounded-lg border border-border text-text text-sm font-medium hover:bg-white/5 transition-colors">
+            <div className="max-w-2xl mx-auto space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <button onClick={() => setShowCalc(true)} className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-border text-text text-xs md:text-sm font-medium hover-soft transition-colors">
                   🧮 Калькулятор
                 </button>
-                <h2 className="text-2xl md:text-3xl font-bold text-text flex-1 text-center">{t.add}</h2>
-                <div className="w-[120px]"></div>
+                <h2 className="text-xl md:text-2xl font-bold text-text">
+                  {editingTrade ? 'Редактирование сделки' : t.add}
+                </h2>
+                <button onClick={() => setPage('strategies')} className="px-3 py-2 rounded-lg border border-border text-text text-xs md:text-sm font-medium hover-soft transition-colors">
+                  📚 {t.strategies}
+                </button>
               </div>
 
               {showCalc && <LotCalculatorInline onClose={() => setShowCalc(false)} />}
 
+              {/* Варианты шаблонов записи */}
+              <div className="glass-panel p-4 rounded-2xl space-y-2">
+                <div className="text-xs text-muted uppercase tracking-wider font-bold">Вариант записи сделки</div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {TRADE_TEMPLATES.map(tpl => (
+                    <button key={tpl.id} type="button" onClick={() => applyTemplate(tpl)}
+                      className={`px-3 py-2 rounded-xl border text-xs font-bold transition-colors text-left ${f.templateId === tpl.id ? 'bg-[var(--accent-bg)] text-[var(--accent-text)] border-[var(--accent-bg)]' : 'bg-bg border-border text-muted hover:text-text'}`}>
+                      <span className="mr-1">{tpl.icon}</span>{tpl.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <form onSubmit={handleSubmit} className="glass-panel p-4 md:p-6 rounded-2xl space-y-4 md:space-y-5 anim-fade glow-card">
+                {/* Выбор стратегии */}
+                <div className="p-4 bg-bg rounded-xl border border-border space-y-2">
+                  <div className="flex justify-between items-center">
+                    <label className="text-xs text-muted uppercase tracking-wider font-bold">Привязка к стратегии</label>
+                    {selectedStrategy && <span className="text-xs text-text font-semibold">Риск: {formatRiskRange(selectedStrategy)}</span>}
+                  </div>
+                  <select value={f.strategyId} onChange={e => set('strategyId', e.target.value)} className={inputCls}>
+                    <option value="">Без привязки к стратегии</option>
+                    {strategies.map(s => <option key={s.id} value={s.id}>{s.name} ({formatRiskRange(s)})</option>)}
+                  </select>
+                </div>
+
                 {/* Обязательный чек-лист дисциплины */}
                 <div className="p-4 bg-bg rounded-xl border border-border space-y-4">
                   <div className="text-sm font-bold text-text flex items-center gap-2">🎯 Чек-лист перед сделкой</div>
@@ -1155,50 +1752,79 @@
                     <div className="flex gap-2">
                       <button type="button" onClick={() => set('disciplineMark', 'green')}
                         className={`flex-1 py-2 rounded-lg text-sm font-bold border transition-colors ${f.disciplineMark === 'green' ? 'bg-profit/25 border-profit text-profit' : 'bg-transparent text-muted border-border hover:text-profit'}`}>
-                        🟢 Зелёный (по стратегии)
+                        🟢 Зелёный
                       </button>
                       <button type="button" onClick={() => set('disciplineMark', 'red')}
                         className={`flex-1 py-2 rounded-lg text-sm font-bold border transition-colors ${f.disciplineMark === 'red' ? 'bg-loss/25 border-loss text-loss' : 'bg-transparent text-muted border-border hover:text-loss'}`}>
-                        🔴 Красный (не по стратегии)
+                        🔴 Красный
                       </button>
                     </div>
                   </div>
                 </div>
 
+                {/* Рамки для записи сетапа */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="p-3 bg-bg rounded-xl border border-border">
+                    <label className="text-xs text-muted uppercase tracking-wider font-bold block mb-1">Название актива</label>
+                    <input value={f.asset} onChange={e => set('asset', e.target.value)} required placeholder="BTCUSDT / EURUSD" className={inputCls} />
+                  </div>
+                  <div className="p-3 bg-bg rounded-xl border border-border">
+                    <label className="text-xs text-muted uppercase tracking-wider font-bold block mb-1">Название сетапа</label>
+                    <input value={f.setupName} onChange={e => set('setupName', e.target.value)} placeholder="Например: Уровни 4H / Ретест" className={inputCls} />
+                  </div>
+                </div>
+
+                <div className="p-3 bg-bg rounded-xl border border-border">
+                  <label className="text-xs text-muted uppercase tracking-wider font-bold block mb-1">Уровни / зоны интереса</label>
+                  <textarea value={f.levels} onChange={e => set('levels', e.target.value)} rows="2" placeholder="Поддержка, сопротивление, снятие ликвидности..." className={inputCls + " resize-none"} />
+                </div>
+
                 {/* Статус сделки */}
-                <div className="p-4 bg-bg rounded-lg border border-border">
-                  <div className="text-sm text-muted font-medium mb-2">Статус сделки</div>
+                <div className="p-4 bg-bg rounded-xl border border-border">
+                  <div className="text-xs text-muted uppercase tracking-wider font-bold mb-2">Статус сделки</div>
                   <div className="flex gap-2">
                     <button type="button" onClick={() => set('status', 'open')}
-                      className={`flex-1 py-2 rounded-lg text-sm font-medium border transition-colors ${f.status === 'open' ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-transparent text-muted border-border hover:text-text'}`}>
-                      ⏳ Открытая (не закрыта)
+                      className={`flex-1 py-2 rounded-lg text-sm font-medium border transition-colors ${f.status === 'open' ? 'bg-amber-500/20 text-amber-400 border-amber-500/40' : 'bg-transparent text-muted border-border hover:text-text'}`}>
+                      ⏳ Открытая
                     </button>
                     <button type="button" onClick={() => set('status', 'closed')}
-                      className={`flex-1 py-2 rounded-lg text-sm font-medium border transition-colors ${f.status === 'closed' ? 'bg-white text-black border-white' : 'bg-transparent text-muted border-border hover:text-text'}`}>
+                      className={`flex-1 py-2 rounded-lg text-sm font-medium border transition-colors ${f.status === 'closed' ? 'bg-[var(--accent-bg)] text-[var(--accent-text)] border-[var(--accent-bg)]' : 'bg-transparent text-muted border-border hover:text-text'}`}>
                       ✅ Закрытая
                     </button>
                   </div>
                 </div>
 
-                <div><label className="text-sm text-muted mb-1 block">Название актива</label><input value={f.asset} onChange={e => set('asset', e.target.value)} required placeholder="BTCUSDT / EURUSD" className={inputCls} /></div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div><label className="text-sm text-muted mb-1 block">Рынок</label><select value={f.market} onChange={e => set('market', e.target.value)} className={inputCls}><option value="crypto">Крипта</option><option value="forex">Форекс</option><option value="bonds">Облигации</option></select></div>
                   <div><label className="text-sm text-muted mb-1 block">Направление</label><select value={f.direction} onChange={e => set('direction', e.target.value)} className={inputCls}><option value="long">Long</option><option value="short">Short</option></select></div>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+
+                <div className="grid grid-cols-2 gap-4">
                   <div><label className="text-sm text-muted mb-1 block">Цена входа</label><input type="number" step="any" value={f.entry} onChange={e => set('entry', e.target.value)} className={inputCls} disabled={f.breakeven} /></div>
                   <div><label className="text-sm text-muted mb-1 block">Цена выхода</label><input type="number" step="any" value={f.exit} onChange={e => set('exit', e.target.value)} className={inputCls} disabled={f.breakeven || f.status === 'open'} placeholder={f.status === 'open' ? 'При закрытии' : ''} /></div>
                 </div>
 
-                <div className="p-4 bg-bg rounded-lg border border-border space-y-3">
+                {/* Стоп / Тейк и R:R */}
+                <div className="p-3 bg-bg rounded-xl border border-border space-y-2">
+                  <div className="flex justify-between items-center">
+                    <span className="text-xs text-muted uppercase tracking-wider font-bold">Стоп / Тейк и R:R</span>
+                    {rrValue && <span className="text-xs font-bold text-profit">R:R ≈ 1 : {fmt(rrValue, 2)}</span>}
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <input type="number" step="any" value={f.stopLoss} onChange={e => set('stopLoss', e.target.value)} placeholder="Stop Loss" className={inputCls} />
+                    <input type="number" step="any" value={f.takeProfit} onChange={e => set('takeProfit', e.target.value)} placeholder="Take Profit" className={inputCls} />
+                  </div>
+                </div>
+
+                <div className="p-4 bg-bg rounded-xl border border-border space-y-3">
                   <div className="text-sm text-muted font-medium">Способ расчёта</div>
                   <div className="flex gap-2">
                     <button type="button" onClick={() => set('mode', 'usd')}
-                      className={`flex-1 py-2 rounded-lg text-sm font-medium border transition-colors ${f.mode === 'usd' ? 'bg-white text-black border-white' : 'bg-transparent text-muted border-border hover:text-text'}`}>
+                      className={`flex-1 py-2 rounded-lg text-sm font-medium border transition-colors ${f.mode === 'usd' ? 'bg-[var(--accent-bg)] text-[var(--accent-text)] border-[var(--accent-bg)]' : 'bg-transparent text-muted border-border hover:text-text'}`}>
                       💵 Доллары (Bybit)
                     </button>
                     <button type="button" onClick={() => set('mode', 'lots')}
-                      className={`flex-1 py-2 rounded-lg text-sm font-medium border transition-colors ${f.mode === 'lots' ? 'bg-white text-black border-white' : 'bg-transparent text-muted border-border hover:text-text'}`}>
+                      className={`flex-1 py-2 rounded-lg text-sm font-medium border transition-colors ${f.mode === 'lots' ? 'bg-[var(--accent-bg)] text-[var(--accent-text)] border-[var(--accent-bg)]' : 'bg-transparent text-muted border-border hover:text-text'}`}>
                       📦 Лоты
                     </button>
                   </div>
@@ -1207,6 +1833,7 @@
                     <div>
                       <label className="text-sm text-muted mb-1 block">Риск ($) — необязательно</label>
                       <input type="number" step="any" value={f.riskUsd} onChange={e => set('riskUsd', e.target.value)} placeholder="Например: 100" className={inputCls} disabled={f.breakeven} />
+                      {riskWarning && <div className="text-xs text-amber-400 mt-1.5">⚠️ {riskWarning}</div>}
                     </div>
                   ) : (
                     <div>
@@ -1223,7 +1850,7 @@
                   <input type="date" value={f.date} onChange={e => set('date', e.target.value)} className={inputCls} />
                 </div>
 
-                <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 p-4 bg-bg rounded-lg border border-border">
+                <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 p-4 bg-bg rounded-xl border border-border">
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input type="checkbox" checked={f.breakeven} onChange={e => set('breakeven', e.target.checked)} className="w-4 h-4 accent-gray-500" />
                     <span className="text-sm">БУ (безубыток)</span>
@@ -1231,48 +1858,53 @@
                   {!f.breakeven && (
                     <>
                       <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={f.noLeverage} onChange={e => set('noLeverage', e.target.checked)} className="w-4 h-4 accent-gray-500" /><span className="text-sm">Без плеча</span></label>
-                      {!f.noLeverage && <input type="number" step="any" value={f.leverage} onChange={e => set('leverage', e.target.value)} placeholder="Плечо (x)" className="bg-panel border border-border rounded px-3 py-1 text-sm w-full sm:w-24 mt-2 sm:mt-0" />}
+                      {!f.noLeverage && <input type="number" step="any" value={f.leverage} onChange={e => set('leverage', e.target.value)} placeholder="Плечо (x)" className="bg-panel border border-border rounded px-3 py-1 text-sm w-full sm:w-24 mt-2 sm:mt-0 text-text" />}
                     </>
                   )}
                 </div>
 
-                <div className="border border-dashed border-border rounded-lg p-4 text-center hover:border-gray-500 transition-colors bg-bg/50">
+                <div className="p-3 bg-bg rounded-xl border border-border">
+                  <label className="text-xs text-muted uppercase tracking-wider font-bold block mb-1">Разбор / комментарий после сделки</label>
+                  <textarea value={f.review} onChange={e => set('review', e.target.value)} rows="2" placeholder="Что пошло по плану, где поторопился..." className={inputCls + " resize-none"} />
+                </div>
+
+                <div className="border border-dashed border-border rounded-xl p-4 text-center hover:border-gray-500 transition-colors bg-bg/50">
                   <input type="file" accept="image/*" id="file-upload" className="hidden" onChange={handleImageUpload} />
                   <label htmlFor="file-upload" className="cursor-pointer flex flex-col items-center justify-center gap-2">
-                    {isProcessing ? <span className="text-muted text-sm animate-pulse">Обработка...</span> : f.image ? <div className="relative"><img src={f.image} alt="Превью" className="h-32 object-cover rounded border border-border" /><button type="button" onClick={(e) => { e.preventDefault(); set('image', null) }} className="absolute -top-2 -right-2 bg-loss text-white rounded-full w-6 h-6 flex items-center justify-center text-xs">✕</button></div> : <><span className="text-2xl">📎</span><span className="text-sm text-muted">Прикрепить скриншот</span></>}
+                    {isProcessing ? <span className="text-muted text-sm animate-pulse">Обработка...</span> : f.image ? <div className="relative"><img src={f.image} alt="Превью" className="h-32 object-cover rounded border border-border" /><button type="button" onClick={(e) => { e.preventDefault(); set('image', null); }} className="absolute -top-2 -right-2 bg-loss text-white rounded-full w-6 h-6 flex items-center justify-center text-xs">✕</button></div> : <><span className="text-2xl">📎</span><span className="text-sm text-muted">Прикрепить скриншот</span></>}
                   </label>
                 </div>
 
-                <div className="flex flex-col sm:flex-row gap-3 pt-4">
-                  <button type="submit" className="w-full sm:flex-1 btn-glow font-bold py-3 rounded-lg">
-                    {f.status === 'open' ? 'Открыть сделку' : 'Записать сделку'}
+                <div className="flex flex-col sm:flex-row gap-3 pt-2">
+                  <button type="submit" className="w-full sm:flex-1 btn-glow font-bold py-3 rounded-xl">
+                    {editingTrade ? 'Сохранить изменения' : (f.status === 'open' ? 'Открыть сделку' : 'Записать сделку')}
                   </button>
-                  <button type="button" onClick={onCancel} className="w-full sm:w-auto px-6 border border-border text-muted rounded-lg hover:text-text hover:border-gray-500 transition-colors">Отмена</button>
+                  <button type="button" onClick={onCancel} className="w-full sm:w-auto px-6 py-3 border border-border text-muted rounded-xl hover:text-text transition-colors">Отмена</button>
                 </div>
               </form>
             </div>
-          )
+          );
         }
 
         function NotesPage({ notes, onAdd, onDelete, t }) {
-          const [title, setTitle] = useState(''); const [content, setContent] = useState('')
-          const inputCls = "w-full bg-bg border border-border rounded-lg px-4 py-3 text-text focus:outline-none focus:border-gray-400 transition-colors text-sm md:text-base"
+          const [title, setTitle] = useState(''); const [content, setContent] = useState('');
+          const inputCls = "w-full bg-bg border border-border rounded-lg px-4 py-3 text-text focus:outline-none focus:border-gray-400 transition-colors text-sm md:text-base";
 
           const handleAdd = (e) => {
-            e.preventDefault(); if(!title.trim() || !content.trim()) return
-            onAdd({ title, content, date: new Date().toISOString().slice(0, 10) })
-            setTitle(''); setContent('')
-          }
+            e.preventDefault(); if (!title.trim() || !content.trim()) return;
+            onAdd({ title, content, date: new Date().toISOString().slice(0, 10) });
+            setTitle(''); setContent('');
+          };
 
           return (
             <div className="space-y-6">
               <header>
                 <h2 className="text-2xl md:text-3xl font-bold text-text">{t.notes}</h2>
-                <p className="text-muted mt-1 text-sm md:text-base">Твои стратегии, планы и мысли</p>
+                <p className="text-muted mt-1 text-sm md:text-base">Твои планы и мысли</p>
               </header>
 
               <form onSubmit={handleAdd} className="glass-panel p-4 md:p-6 rounded-2xl space-y-4 glow-card">
-                <input value={title} onChange={e => setTitle(e.target.value)} placeholder="Заголовок (например: Стратегия по BTC)" className={inputCls} />
+                <input value={title} onChange={e => setTitle(e.target.value)} placeholder="Заголовок" className={inputCls} />
                 <textarea value={content} onChange={e => setContent(e.target.value)} placeholder="Текст записи..." rows="4" className={inputCls + " resize-none"} />
                 <button type="submit" className="btn-glow font-bold py-2 px-6 rounded-lg">Сохранить запись</button>
               </form>
@@ -1288,12 +1920,27 @@
                 ))}
               </div>
             </div>
-          )
+          );
         }
 
-        function ReportsPage({ trades, t }) {
-          const [period, setPeriod] = useState('all')
-          const stats = useMemo(() => calcStats(trades, period), [trades, period])
+        function ReportsPage({ trades, strategies, t }) {
+          const [period, setPeriod] = useState('all');
+          const filteredTrades = useMemo(() => trades.filter(tr => inPeriod(tr, period)), [trades, period]);
+          const stats = useMemo(() => calcStats(trades, period), [trades, period]);
+
+          const byStrategy = useMemo(() => {
+            const rows = strategies.map(s => {
+              const list = filteredTrades.filter(tr => tr.strategyId === s.id);
+              const st = calcStats(list, 'all');
+              return { id: s.id, name: s.name, ...st };
+            });
+            const unassigned = filteredTrades.filter(tr => !tr.strategyId);
+            if (unassigned.length > 0) {
+              rows.push({ id: 'none', name: 'Без стратегии', ...calcStats(unassigned, 'all') });
+            }
+            return rows;
+          }, [filteredTrades, strategies]);
+
           return (
             <div className="space-y-6">
               <header><h2 className="text-2xl md:text-3xl font-bold text-text">{t.reports}</h2></header>
@@ -1312,29 +1959,59 @@
               </div>
 
               <div className="glass-panel p-4 md:p-6 rounded-2xl glow-card">
-                <h3 className="text-base md:text-lg font-medium mb-4 text-text">Соотношение</h3>
-                <div className="h-4 w-full bg-bg rounded-full overflow-hidden flex border border-border">
-                  <div style={{ width: `${stats.winrate}%` }} className="bg-profit transition-all duration-500" />
-                  <div style={{ width: `${100 - stats.winrate}%` }} className="bg-loss transition-all duration-500" />
+                <h3 className="text-base md:text-lg font-medium mb-3 text-text">Кривая доходности (Equity)</h3>
+                <EquityCurve trades={filteredTrades} />
+              </div>
+
+              <div className="glass-panel rounded-2xl overflow-hidden">
+                <div className="p-4 border-b border-border bg-panel">
+                  <h3 className="font-bold text-text">Статистика по стратегиям</h3>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm text-left">
+                    <thead className="text-xs text-muted uppercase bg-bg/50">
+                      <tr>
+                        <th className="px-4 py-3">Стратегия</th>
+                        <th className="px-4 py-3">Сделок</th>
+                        <th className="px-4 py-3">Win / Loss / БУ</th>
+                        <th className="px-4 py-3">Винрейт</th>
+                        <th className="px-4 py-3 text-right">P/L ($)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {byStrategy.map(row => (
+                        <tr key={row.id} className="border-b border-border hover-soft">
+                          <td className="px-4 py-3 font-medium text-text">{row.name}</td>
+                          <td className="px-4 py-3 text-muted">{row.total}</td>
+                          <td className="px-4 py-3 text-muted">{row.wins} / {row.losses} / {row.be}</td>
+                          <td className="px-4 py-3 text-text">{fmt(row.winrate, 1)}%</td>
+                          <td className={`px-4 py-3 text-right font-bold ${row.totalUsd >= 0 ? 'text-profit' : 'text-loss'}`}>${fmt(row.totalUsd)}</td>
+                        </tr>
+                      ))}
+                      {byStrategy.length === 0 && (
+                        <tr><td colSpan="5" className="px-4 py-6 text-center text-muted">Данных пока нет</td></tr>
+                      )}
+                    </tbody>
+                  </table>
                 </div>
               </div>
             </div>
-          )
+          );
         }
 
         function ReviewsPage({ reviews, onAdd, t }) {
-          const [text, setText] = useState('')
-          const [helped, setHelped] = useState('yes')
-          const [loading, setLoading] = useState(false)
+          const [text, setText] = useState('');
+          const [helped, setHelped] = useState('yes');
+          const [loading, setLoading] = useState(false);
 
           const handleSubmit = (e) => {
-            e.preventDefault()
-            if(!text.trim()) return
-            setLoading(true)
-            onAdd({ text, helped, date: new Date().toISOString().slice(0, 10) })
-            setText('')
-            setLoading(false)
-          }
+            e.preventDefault();
+            if (!text.trim()) return;
+            setLoading(true);
+            onAdd({ text, helped, date: new Date().toISOString().slice(0, 10) });
+            setText('');
+            setLoading(false);
+          };
 
           return (
             <div className="space-y-6">
@@ -1352,12 +2029,12 @@
                     <label className="flex items-center gap-2 cursor-pointer"><input type="radio" value="no" checked={helped==='no'} onChange={()=>setHelped('no')} /> Нет</label>
                   </div>
                 </div>
-                <textarea value={text} onChange={e => setText(e.target.value)} placeholder="Ваш отзыв..." rows="3" className="w-full bg-bg border border-border rounded-lg px-4 py-3 text-text focus:outline-none focus:border-gray-400 resize-none" required />
+                <textarea value={text} onChange={e => setText(e.target.value)} placeholder="Ваш отзыв..." rows="3" className="w-full bg-bg border border-border rounded-lg px-4 py-3 text-text focus:outline-none resize-none" required />
                 <button type="submit" disabled={loading} className="btn-glow font-bold py-2 px-6 rounded-lg disabled:opacity-50">Отправить</button>
               </form>
 
               <div className="grid gap-4 md:grid-cols-2">
-                {reviews.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)).map((r, idx) => (
+                {reviews.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).map((r, idx) => (
                   <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: idx * 0.05 }} key={r.id} className="glass-panel p-4 rounded-xl glow-card">
                     <div className="flex justify-between items-start mb-2">
                       <div className="font-bold text-text">{r.userName}</div>
@@ -1374,10 +2051,11 @@
                 ))}
               </div>
             </div>
-          )
+          );
         }
 
-        function ProfilePage({ profile, trades, onLogout, settings, setSettings, t }) {
+        function ProfilePage({ profile, trades, strategies, onLogout, settings, setSettings, onExportJson, onImportJson, t }) {
+          const fileRef = useRef(null);
           return (
             <div className="max-w-md mx-auto space-y-6">
               <header className="text-center">
@@ -1390,26 +2068,40 @@
                 <h3 className="font-bold text-text mb-2">Настройки</h3>
                 <div className="flex justify-between items-center">
                   <span className="text-sm text-text">Тема</span>
-                  <select value={settings.theme} onChange={e => setSettings({...settings, theme: e.target.value})} className="bg-bg border border-border rounded px-3 py-1 text-sm text-text">
+                  <select value={settings.theme} onChange={e => setSettings({ ...settings, theme: e.target.value })} className="bg-bg border border-border rounded px-3 py-1 text-sm text-text">
                     <option value="dark">Тёмная</option>
                     <option value="light">Светлая</option>
                   </select>
                 </div>
                 <div className="flex justify-between items-center">
                   <span className="text-sm text-text">Язык</span>
-                  <select value={settings.lang} onChange={e => setSettings({...settings, lang: e.target.value})} className="bg-bg border border-border rounded px-3 py-1 text-sm text-text">
+                  <select value={settings.lang} onChange={e => setSettings({ ...settings, lang: e.target.value })} className="bg-bg border border-border rounded px-3 py-1 text-sm text-text">
                     <option value="ru">Русский</option>
                     <option value="en">English</option>
                   </select>
                 </div>
               </div>
 
-              <div className="text-center text-muted text-sm mt-8">Всего записей: {trades.length}</div>
-              <div className="pt-8">
+              <div className="glass-panel p-4 md:p-6 rounded-2xl space-y-3">
+                <h3 className="font-bold text-text">Резервный JSON-бэкап</h3>
+                <p className="text-xs text-muted">Сохраните или восстановите сделки, стратегии, записи и дисциплину.</p>
+                <div className="flex gap-2">
+                  <button onClick={onExportJson} className="flex-1 btn-glow font-bold py-2.5 px-3 rounded-xl text-xs">
+                    ⬇️ Скачать JSON
+                  </button>
+                  <button onClick={() => fileRef.current?.click()} className="flex-1 border border-border text-text font-bold py-2.5 px-3 rounded-xl text-xs hover-soft">
+                    ⬆️ Загрузить JSON
+                  </button>
+                  <input ref={fileRef} type="file" accept="application/json" className="hidden" onChange={e => { onImportJson(e.target.files?.[0]); e.target.value = ''; }} />
+                </div>
+              </div>
+
+              <div className="text-center text-muted text-sm">Сделок: {trades.length} • Стратегий: {strategies.length}</div>
+              <div className="pt-2">
                 <button onClick={onLogout} className="w-full border border-loss text-loss font-bold py-3 rounded-lg hover:bg-loss/10 transition-colors">{t.logout}</button>
               </div>
             </div>
-          )
+          );
         }
 
         function AdminPage({ users, stats, reviews }) {
@@ -1453,7 +2145,7 @@
                     </thead>
                     <tbody>
                       {users.map((u) => (
-                        <tr key={u.uid} className="border-b border-border hover:bg-white/5 transition-colors">
+                        <tr key={u.uid} className="border-b border-border hover-soft transition-colors">
                           <td className="px-6 py-4 font-medium text-text">{u.email || 'Неизвестно'}</td>
                           <td className="px-6 py-4 text-muted">{u.email ? u.email.split('@')[0] : '—'}</td>
                           <td className="px-6 py-4">
@@ -1469,7 +2161,7 @@
                 </div>
               </div>
             </div>
-          )
+          );
         }
 
         function Card({ title, value, color }) {
@@ -1478,7 +2170,7 @@
               <div className="text-xs md:text-sm text-muted mb-1">{title}</div>
               <div className={`text-xl md:text-2xl font-bold ${color}`}>{value}</div>
             </div>
-          )
+          );
         }
 
         const root = ReactDOM.createRoot(document.getElementById('root'));
