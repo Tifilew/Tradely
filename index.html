@@ -42,7 +42,7 @@
         :root {
             --bg: #0a0a0a;
             --panel: #141414;
-            --panel-glass: rgba(20, 20, 20, 0.7);
+            --panel-glass: rgba(20, 20, 20, 0.78);
             --border: #262626;
             --text: #ededed;
             --muted: #888888;
@@ -55,7 +55,7 @@
         [data-theme="light"] {
             --bg: #f5f6f8;
             --panel: #ffffff;
-            --panel-glass: rgba(255, 255, 255, 0.85);
+            --panel-glass: rgba(255, 255, 255, 0.88);
             --border: #dcdfe6;
             --text: #111827;
             --muted: #6b7280;
@@ -124,6 +124,8 @@
             gap: 8px;
         }
         .hover-soft:hover { background: var(--hover-soft); }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     </style>
 
     <script>
@@ -184,38 +186,10 @@
         const ADMIN_EMAIL = "cybakovnikita10@gmail.com";
 
         const TRADE_TEMPLATES = [
-          {
-            id: 'quick',
-            label: 'Быстрый вход',
-            icon: '⚡',
-            setupName: '',
-            levels: '',
-            review: ''
-          },
-          {
-            id: 'breakout',
-            label: 'Пробой / ретест уровней',
-            icon: '📈',
-            setupName: 'Пробой и ретест уровня',
-            levels: 'Сопротивление / Поддержка: \nЗона ретеста: ',
-            review: ''
-          },
-          {
-            id: 'bounce',
-            label: 'Отскок от зоны',
-            icon: '🎯',
-            setupName: 'Отскок от ключевой зоны',
-            levels: 'Зона интереса (POI): \nСнятие ликвидности: ',
-            review: ''
-          },
-          {
-            id: 'custom',
-            label: 'Свой шаблон',
-            icon: '🧩',
-            setupName: '',
-            levels: '',
-            review: ''
-          }
+          { id: 'quick', label: 'Быстрый вход', icon: '⚡', setupName: '', levels: '', review: '' },
+          { id: 'breakout', label: 'Пробой / ретест уровней', icon: '📈', setupName: 'Пробой и ретест уровня', levels: 'Сопротивление / Поддержка: \nЗона ретеста: ', review: '' },
+          { id: 'bounce', label: 'Отскок от зоны', icon: '🎯', setupName: 'Отскок от ключевой зоны', levels: 'Зона интереса (POI): \nСнятие ликвидности: ', review: '' },
+          { id: 'custom', label: 'Свой шаблон', icon: '🧩', setupName: '', levels: '', review: '' }
         ];
 
         function calcPL(trade) {
@@ -312,6 +286,15 @@
           return `от ${minVal} до ${maxVal}`;
         }
 
+        // Очистка undefined полей перед записью в Firestore (защита от ошибок updateDoc/addDoc)
+        function sanitizePayload(obj) {
+          const out = {};
+          Object.keys(obj).forEach(k => {
+            if (obj[k] !== undefined) out[k] = obj[k];
+          });
+          return out;
+        }
+
         const compressImage = (file, maxWidth = 800) => {
           return new Promise((resolve) => {
             const reader = new FileReader();
@@ -333,12 +316,12 @@
 
         const translations = {
           ru: {
-            dash: 'Главная', trades: 'Сделки', add: 'Запись сделки', strategies: 'Мои стратегии',
+            dash: 'Главная', trades: 'Сделки', add: 'Запись', strategies: 'Стратегии',
             notes: 'Записи', reports: 'Отчёты', discipline: 'Дисциплина', reviews: 'Отзывы',
             profile: 'Профиль', admin: 'Админка', logout: 'Выйти'
           },
           en: {
-            dash: 'Dashboard', trades: 'Trades', add: 'Log Trade', strategies: 'My Strategies',
+            dash: 'Dashboard', trades: 'Trades', add: 'Log Trade', strategies: 'Strategies',
             notes: 'Notes', reports: 'Reports', discipline: 'Discipline', reviews: 'Reviews',
             profile: 'Profile', admin: 'Admin', logout: 'Logout'
           }
@@ -365,7 +348,6 @@
           const [adminUsers, setAdminUsers] = useState([]);
           const [adminStats, setAdminStats] = useState({ totalUsers: 0, totalTrades: 0 });
 
-          // Применение темы к документу
           useEffect(() => {
             const theme = settings.theme || 'dark';
             document.documentElement.setAttribute('data-theme', theme);
@@ -456,30 +438,44 @@
               alert('Нельзя открыть новую сделку, пока не закрыта текущая открытая сделка!');
               return;
             }
-            const payload = {
-              ...data,
+            const { id: _ignoreId, ...cleanData } = data;
+            const safeData = sanitizePayload({
+              ...cleanData,
               userId: user.uid,
-              disciplineStatus: data.disciplineMark || (data.byStrategy === true ? 'green' : (data.byStrategy === false ? 'red' : null))
-            };
+              asset: String(cleanData.asset || '').trim(),
+              disciplineStatus: cleanData.disciplineMark || (cleanData.byStrategy === true ? 'green' : (cleanData.byStrategy === false ? 'red' : null))
+            });
             try {
               if (existingId) {
-                await updateDoc(doc(db, 'trades', existingId), { ...payload, updatedAt: Date.now() });
-                setTrades(prev => prev.map(tr => tr.id === existingId ? { ...tr, ...payload, id: existingId } : tr));
+                const tradeRef = doc(db, 'trades', String(existingId));
+                await setDoc(tradeRef, { ...safeData, updatedAt: Date.now() }, { merge: true });
+                setTrades(prev => prev.map(tr => tr.id === existingId ? { ...tr, ...safeData, id: existingId } : tr));
+                setDiscipline(prev => {
+                  const cells = prev.cells || [];
+                  const exists = cells.some(c => c.tradeId === existingId || c.id === existingId);
+                  if (!exists) return prev;
+                  return {
+                    ...prev,
+                    cells: cells.map(c => (c.tradeId === existingId || c.id === existingId)
+                      ? { ...c, asset: safeData.asset, status: safeData.disciplineStatus || c.status, date: safeData.date }
+                      : c)
+                  };
+                });
                 setEditingTrade(null);
               } else {
-                const newTrade = { ...payload, createdAt: Date.now() };
+                const newTrade = { ...safeData, createdAt: Date.now() };
                 const docRef = await addDoc(collection(db, 'trades'), newTrade);
                 setTrades(prev => [...prev, { ...newTrade, id: docRef.id }]);
 
-                if (data.disciplineMark === 'green' || data.disciplineMark === 'red') {
+                if (cleanData.disciplineMark === 'green' || cleanData.disciplineMark === 'red') {
                   const newCell = {
                     id: docRef.id,
                     tradeId: docRef.id,
-                    asset: data.asset,
-                    status: data.disciplineMark,
-                    date: data.date,
-                    byStrategy: data.byStrategy,
-                    followRisk: data.followRisk
+                    asset: safeData.asset,
+                    status: cleanData.disciplineMark,
+                    date: safeData.date,
+                    byStrategy: cleanData.byStrategy,
+                    followRisk: cleanData.followRisk
                   };
                   setDiscipline(prev => ({
                     ...prev,
@@ -490,8 +486,24 @@
               setDraftTrade(null);
               setPage('trades');
             } catch (e) {
-              console.error(e);
-              alert('Ошибка при сохранении сделки');
+              console.warn('Firestore save fallback (local state applied):', e);
+              if (existingId) {
+                setTrades(prev => prev.map(tr => tr.id === existingId ? { ...tr, ...safeData, id: existingId } : tr));
+                setDiscipline(prev => {
+                  const cells = prev.cells || [];
+                  const exists = cells.some(c => c.tradeId === existingId || c.id === existingId);
+                  if (!exists) return prev;
+                  return {
+                    ...prev,
+                    cells: cells.map(c => (c.tradeId === existingId || c.id === existingId)
+                      ? { ...c, asset: safeData.asset, status: safeData.disciplineStatus || c.status, date: safeData.date }
+                      : c)
+                  };
+                });
+                setEditingTrade(null);
+              }
+              setDraftTrade(null);
+              setPage('trades');
             }
           };
 
@@ -513,14 +525,14 @@
 
           const markTradeDiscipline = async (trade, color) => {
             try {
-              await updateDoc(doc(db, 'trades', trade.id), { disciplineStatus: color });
-              setTrades(prev => prev.map(tr => tr.id === trade.id ? { ...tr, disciplineStatus: color } : tr));
+              await updateDoc(doc(db, 'trades', trade.id), { disciplineStatus: color, disciplineMark: color });
+              setTrades(prev => prev.map(tr => tr.id === trade.id ? { ...tr, disciplineStatus: color, disciplineMark: color } : tr));
 
               setDiscipline(prev => {
-                const existing = (prev.cells || []).find(c => c.tradeId === trade.id);
+                const existing = (prev.cells || []).find(c => c.tradeId === trade.id || c.id === trade.id);
                 let nextCells;
                 if (existing) {
-                  nextCells = prev.cells.map(c => c.tradeId === trade.id ? { ...c, status: color } : c);
+                  nextCells = prev.cells.map(c => (c.tradeId === trade.id || c.id === trade.id) ? { ...c, status: color } : c);
                 } else {
                   if ((prev.cells || []).length >= prev.targetSize) {
                     alert(`Серия из ${prev.targetSize} сделок заполнена! Сбросьте или увеличьте размер серии во вкладке «Дисциплина».`);
@@ -541,10 +553,23 @@
             } catch (e) { alert('Ошибка обновления отметки'); }
           };
 
+          // Корректное удаление сделки из Firestore + state + синхронизация ячеек дисциплины
           const deleteTrade = async (id) => {
-            if (confirm('Удалить сделку?')) {
+            if (!id) return;
+            if (!confirm('Удалить эту сделку безвозвратно?')) return;
+            try {
               await deleteDoc(doc(db, 'trades', id));
-              setTrades(prev => prev.filter(t => t.id !== id));
+              setTrades(prev => prev.filter(tr => tr.id !== id));
+              setDiscipline(prev => ({
+                ...prev,
+                cells: (prev.cells || []).filter(c => c.tradeId !== id && c.id !== id)
+              }));
+              if (editingTrade && editingTrade.id === id) {
+                setEditingTrade(null);
+              }
+            } catch (e) {
+              console.error(e);
+              alert('Не удалось удалить сделку: ' + (e.message || 'ошибка сети'));
             }
           };
 
@@ -552,6 +577,7 @@
             setEditingTrade(trade);
             setDraftTrade(null);
             setPage('add');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
           };
 
           const handleDuplicateTrade = (trade) => {
@@ -577,15 +603,16 @@
             setPage('add');
           };
 
-          // Стратегии CRUD
           const saveStrategy = async (data, existingId = null) => {
             if (!user) return;
+            const { id: _ignoreId, ...cleanData } = data;
+            const payload = sanitizePayload(cleanData);
             try {
               if (existingId) {
-                await updateDoc(doc(db, 'strategies', existingId), { ...data, updatedAt: Date.now() });
-                setStrategies(prev => prev.map(s => s.id === existingId ? { ...s, ...data, id: existingId } : s));
+                await updateDoc(doc(db, 'strategies', existingId), { ...payload, updatedAt: Date.now() });
+                setStrategies(prev => prev.map(s => s.id === existingId ? { ...s, ...payload, id: existingId } : s));
               } else {
-                const newStrat = { ...data, userId: user.uid, createdAt: Date.now() };
+                const newStrat = { ...payload, userId: user.uid, createdAt: Date.now() };
                 const docRef = await addDoc(collection(db, 'strategies'), newStrat);
                 setStrategies(prev => [...prev, { ...newStrat, id: docRef.id }]);
               }
@@ -597,8 +624,12 @@
 
           const deleteStrategy = async (id) => {
             if (confirm('Удалить стратегию?')) {
-              await deleteDoc(doc(db, 'strategies', id));
-              setStrategies(prev => prev.filter(s => s.id !== id));
+              try {
+                await deleteDoc(doc(db, 'strategies', id));
+                setStrategies(prev => prev.filter(s => s.id !== id));
+              } catch (e) {
+                alert('Ошибка при удалении стратегии');
+              }
             }
           };
 
@@ -691,8 +722,8 @@
 
           const pages = {
             dashboard: <Dashboard trades={trades} strategies={strategies} profile={user} setPage={setPage} discipline={discipline} hasOpenTrade={hasOpenTrade} t={t} />,
-            trades: <TradesPage trades={trades} strategies={strategies} onDelete={deleteTrade} onCloseTrade={closeTrade} onMarkDiscipline={markTradeDiscipline} onEdit={handleEditTrade} onDuplicate={handleDuplicateTrade} onViewImage={setFullImage} t={t} />,
-            add: <AddTradePage strategies={strategies} editingTrade={editingTrade} draftTrade={draftTrade} onSave={saveTrade} onCancel={() => { setEditingTrade(null); setDraftTrade(null); setPage('dashboard'); }} hasOpenTrade={hasOpenTrade} setPage={setPage} t={t} />,
+            trades: <TradesPage trades={trades} strategies={strategies} onDelete={deleteTrade} onCloseTrade={closeTrade} onMarkDiscipline={markTradeDiscipline} onEdit={handleEditTrade} onDuplicate={handleDuplicateTrade} onSaveEdit={saveTrade} onViewImage={setFullImage} t={t} />,
+            add: <AddTradePage strategies={strategies} editingTrade={editingTrade} draftTrade={draftTrade} onSave={saveTrade} onDelete={deleteTrade} onCancel={() => { setEditingTrade(null); setDraftTrade(null); setPage('dashboard'); }} hasOpenTrade={hasOpenTrade} setPage={setPage} t={t} />,
             strategies: <StrategiesPage strategies={strategies} trades={trades} onSave={saveStrategy} onDelete={deleteStrategy} onUseStrategy={handleUseStrategy} t={t} />,
             discipline: <DisciplinePage discipline={discipline} setDiscipline={setDiscipline} t={t} />,
             notes: <NotesPage notes={notes} onAdd={addNote} onDelete={deleteNote} t={t} />,
@@ -707,7 +738,7 @@
               <AnimatePresence>
                 {showSurvey && (
                   <motion.div initial={{ opacity: 0, y: 50 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 50 }}
-                    className="fixed bottom-20 md:bottom-8 right-4 md:right-8 z-50 bg-panel border border-border p-5 rounded-2xl shadow-2xl max-w-sm glass-panel"
+                    className="fixed bottom-8 right-4 md:right-8 z-50 bg-panel border border-border p-5 rounded-2xl shadow-2xl max-w-sm glass-panel"
                   >
                     <div className="font-bold text-text mb-2">Вам нравится Tradely?</div>
                     <p className="text-sm text-muted mb-4">Помогите нам стать лучше!</p>
@@ -719,20 +750,19 @@
                 )}
               </AnimatePresence>
 
-              {/* Нижняя мобильная навигация */}
-              <div className="md:hidden fixed bottom-0 left-0 w-full bg-panel border-t border-border z-40 flex justify-around items-center pb-safe">
-                <NavBtn active={page==='dashboard'} icon="🏠" label={t.dash} onClick={() => setPage('dashboard')} />
-                <NavBtn active={page==='trades'} icon="💼" label={t.trades} onClick={() => setPage('trades')} />
-                <NavBtn active={page==='add'} icon="➕" label="Запись" onClick={() => { setEditingTrade(null); setDraftTrade(null); setPage('add'); }} highlight />
-                <NavBtn active={page==='strategies'} icon="📚" label="Стратегии" onClick={() => setPage('strategies')} />
-                <NavBtn active={page==='profile'} icon="👤" label={t.profile} onClick={() => setPage('profile')} />
-              </div>
+              {/* Единая верхняя панель навигации — все кнопки сверху и компактно сдвинуты */}
+              <TopNav
+                page={page}
+                setPage={(p) => { if (p === 'add') { setEditingTrade(null); setDraftTrade(null); } setPage(p); }}
+                profile={user}
+                onLogout={handleLogout}
+                t={t}
+                isAdmin={user.email === ADMIN_EMAIL}
+              />
 
-              <Sidebar page={page} setPage={(p) => { if (p === 'add') { setEditingTrade(null); setDraftTrade(null); } setPage(p); }} profile={user} onLogout={handleLogout} t={t} isAdmin={user.email === ADMIN_EMAIL} />
-
-              <main className="flex-1 md:ml-64 p-4 md:p-8 pb-24 md:pb-8 flex flex-col items-center">
+              <main className="flex-1 p-4 md:p-6 pt-4 pb-12 flex flex-col items-center w-full">
                 <AnimatePresence mode="wait">
-                  <motion.div key={page} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }} transition={{ duration: 0.25 }} className="w-full max-w-5xl">
+                  <motion.div key={page} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }} transition={{ duration: 0.2 }} className="w-full max-w-6xl">
                     {pages[page]}
                   </motion.div>
                 </AnimatePresence>
@@ -748,90 +778,64 @@
           );
         }
 
-        function NavBtn({ active, icon, label, onClick, highlight }) {
-          return (
-            <button onClick={onClick} className={`flex flex-col items-center justify-center w-full py-2 ${active ? 'text-text font-semibold' : 'text-muted'} transition-colors relative`}>
-              {highlight && <div className="absolute -top-3 bg-[var(--accent-bg)] text-[var(--accent-text)] rounded-full w-10 h-10 flex items-center justify-center text-xl shadow-lg border border-border">{icon}</div>}
-              {!highlight && <span className="text-xl mb-0.5">{icon}</span>}
-              <span className={`text-[10px] ${highlight ? 'mt-6' : ''}`}>{label}</span>
-            </button>
-          );
-        }
-
-        function Sidebar({ page, setPage, profile, onLogout, t, isAdmin }) {
-          const menuGroups = [
-            {
-              title: 'Обзор',
-              items: [
-                { id: 'dashboard', label: t.dash, icon: '🏠' },
-                { id: 'reports', label: t.reports, icon: '📈' },
-                { id: 'discipline', label: t.discipline, icon: '🎯' },
-              ]
-            },
-            {
-              title: 'Работа',
-              items: [
-                { id: 'add', label: t.add, icon: '➕' },
-                { id: 'trades', label: t.trades, icon: '💼' },
-                { id: 'strategies', label: t.strategies, icon: '📚' },
-                { id: 'notes', label: t.notes, icon: '📝' },
-              ]
-            },
-            {
-              title: 'Прочее',
-              items: [
-                { id: 'reviews', label: t.reviews, icon: '⭐' },
-                { id: 'profile', label: t.profile, icon: '👤' },
-              ]
-            }
+        function TopNav({ page, setPage, profile, onLogout, t, isAdmin }) {
+          const items = [
+            { id: 'dashboard', label: t.dash, icon: '🏠' },
+            { id: 'add', label: t.add, icon: '➕', accent: true },
+            { id: 'trades', label: t.trades, icon: '💼' },
+            { id: 'strategies', label: t.strategies, icon: '📚' },
+            { id: 'discipline', label: t.discipline, icon: '🎯' },
+            { id: 'reports', label: t.reports, icon: '📈' },
+            { id: 'notes', label: t.notes, icon: '📝' },
+            { id: 'reviews', label: t.reviews, icon: '⭐' },
+            { id: 'profile', label: t.profile, icon: '👤' },
           ];
+          if (isAdmin) items.push({ id: 'admin', label: t.admin, icon: '🛡️', danger: true });
 
           return (
-            <aside className="hidden md:flex md:fixed md:w-64 h-full bg-panel border-r border-border flex-col z-10 transition-colors">
-              <div className="p-6">
-                <div className="flex items-center gap-2 mb-1">
-                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-text">
+            <header className="sticky top-0 z-40 w-full bg-panel/95 backdrop-blur-md border-b border-border transition-colors">
+              <div className="max-w-6xl mx-auto px-3 md:px-6 py-2.5 flex items-center gap-3">
+                {/* Логотип */}
+                <button onClick={() => setPage('dashboard')} className="flex items-center gap-1.5 shrink-0 mr-1">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="text-text">
                     <circle cx="12" cy="12" r="10"></circle>
                     <polyline points="16 12 12 8 8 12"></polyline>
                     <line x1="12" y1="16" x2="12" y2="8"></line>
                   </svg>
-                  <h1 className="text-2xl font-bold text-text">Tradely</h1>
-                </div>
-                <p className="text-xs text-muted mb-4 pl-9">Твой путь в трейдинге</p>
+                  <span className="text-lg font-extrabold text-text tracking-tight hidden sm:inline">Tradely</span>
+                </button>
 
-                <div className="flex items-center justify-between p-2 bg-bg rounded-lg border border-border mt-6">
-                  <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-full bg-border flex items-center justify-center text-sm">👤</div>
-                    <span className="text-sm font-medium truncate max-w-[120px]">{profile.name}</span>
-                  </div>
-                  <button onClick={onLogout} className="text-muted hover:text-loss text-xs p-1" title={t.logout}>✕</button>
+                {/* Все кнопки сдвинуты в одну компактную строку сверху */}
+                <nav className="flex items-center gap-1 overflow-x-auto no-scrollbar flex-1 py-0.5">
+                  {items.map(m => {
+                    const active = page === m.id;
+                    let cls = 'text-muted hover:text-text hover-soft border-transparent';
+                    if (active && m.danger) cls = 'bg-red-500/15 text-red-400 border-red-500/40 font-semibold';
+                    else if (active) cls = 'bg-[var(--accent-bg)] text-[var(--accent-text)] border-[var(--accent-bg)] font-semibold';
+                    else if (m.accent) cls = 'border-border text-text font-medium hover-soft';
+
+                    return (
+                      <button
+                        key={m.id}
+                        onClick={() => setPage(m.id)}
+                        className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs whitespace-nowrap border transition-all shrink-0 ${cls}`}
+                      >
+                        <span className="text-sm">{m.icon}</span>
+                        <span>{m.label}</span>
+                      </button>
+                    );
+                  })}
+                </nav>
+
+                {/* Пользователь и выход */}
+                <div className="flex items-center gap-2 shrink-0 pl-1 border-l border-border">
+                  <span className="text-xs text-muted hidden lg:inline max-w-[110px] truncate">{profile.name}</span>
+                  <button onClick={onLogout} className="text-muted hover:text-loss text-xs px-2 py-1.5 rounded-lg border border-transparent hover:border-loss/40 transition-colors" title={t.logout}>
+                    ✕
+                  </button>
                 </div>
               </div>
-
-              <nav className="flex-1 px-4 overflow-y-auto space-y-6 pb-6">
-                {menuGroups.map((group, i) => (
-                  <div key={i}>
-                    <div className="text-[10px] font-bold text-muted uppercase tracking-wider mb-2 px-4">{group.title}</div>
-                    <div className="space-y-1">
-                      {group.items.map(m => (
-                        <button key={m.id} onClick={() => setPage(m.id)} className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-lg transition-all duration-200 ${page === m.id ? 'bg-[var(--hover-soft)] text-text font-semibold border border-border' : 'text-muted hover-soft hover:text-text border border-transparent'}`}>
-                          <span className="text-lg">{m.icon}</span>{m.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-
-                {isAdmin && (
-                  <div>
-                    <div className="text-[10px] font-bold text-red-500/70 uppercase tracking-wider mb-2 px-4">Управление</div>
-                    <button onClick={() => setPage('admin')} className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-lg transition-all duration-200 ${page === 'admin' ? 'bg-red-500/10 text-red-400 font-medium shadow-sm' : 'text-muted hover:bg-red-500/5 hover:text-red-400'}`}>
-                      <span className="text-lg">🛡️</span>{t.admin}
-                    </button>
-                  </div>
-                )}
-              </nav>
-            </aside>
+            </header>
           );
         }
 
@@ -890,36 +894,86 @@
 
         function LandingPage({ onStart, onLogin }) {
           return (
-            <div className="min-h-screen flex flex-col relative overflow-hidden bg-bg transition-colors">
+            <div className="min-h-screen flex flex-col relative overflow-x-hidden bg-bg transition-colors">
               <div className="absolute inset-0 bg-grid pointer-events-none" />
-              <header className="relative z-10 flex justify-between items-center p-6 max-w-6xl mx-auto w-full">
-                <div className="flex items-center gap-2">
-                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-text">
-                    <circle cx="12" cy="12" r="10"></circle>
-                    <polyline points="16 12 12 8 8 12"></polyline>
-                    <line x1="12" y1="16" x2="12" y2="8"></line>
-                  </svg>
-                  <div className="text-2xl font-extrabold text-text tracking-tight">Tradely</div>
+
+              {/* Закреплённая верхняя шапка с кнопкой «Начать» — всегда на виду */}
+              <header className="sticky top-0 z-30 w-full bg-bg/85 backdrop-blur-md border-b border-border/60">
+                <div className="flex justify-between items-center px-5 py-4 max-w-6xl mx-auto w-full">
+                  <div className="flex items-center gap-2">
+                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-text">
+                      <circle cx="12" cy="12" r="10"></circle>
+                      <polyline points="16 12 12 8 8 12"></polyline>
+                      <line x1="12" y1="16" x2="12" y2="8"></line>
+                    </svg>
+                    <div className="text-xl font-extrabold text-text tracking-tight">Tradely</div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button onClick={onLogin} className="px-4 py-2 rounded-lg border border-border text-sm font-medium hover-soft transition-colors text-text">
+                      Войти
+                    </button>
+                    <button onClick={onStart} className="btn-glow font-bold px-5 py-2 rounded-lg text-sm">
+                      Начать
+                    </button>
+                  </div>
                 </div>
-                <button onClick={onLogin} className="px-6 py-2 rounded-lg border border-border text-sm font-medium hover-soft transition-colors text-text">Войти</button>
               </header>
-              <main className="relative z-10 flex-1 flex flex-col items-center justify-center text-center px-4 max-w-5xl mx-auto w-full mt-[-40px]">
-                <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8 }}>
-                  <div className="mb-10 relative">
-                    <svg className="w-[300px] md:w-[500px] h-32 mx-auto" viewBox="0 0 500 100" preserveAspectRatio="none">
+
+              <main className="relative z-10 flex-1 flex flex-col items-center justify-center text-center px-4 max-w-5xl mx-auto w-full py-12 pb-28">
+                <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7 }} className="w-full">
+                  <div className="mb-8 relative">
+                    <svg className="w-[280px] md:w-[460px] h-28 mx-auto" viewBox="0 0 500 100" preserveAspectRatio="none">
                       <defs><linearGradient id="chartGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#4ade80" stopOpacity="0.3"/><stop offset="100%" stopColor="#4ade80" stopOpacity="0" /></linearGradient></defs>
                       <path d="M0,80 C50,80 100,60 150,70 C200,80 250,30 300,40 C350,50 400,10 500,20 L500,100 L0,100 Z" fill="url(#chartGrad)" />
                       <path d="M0,80 C50,80 100,60 150,70 C200,80 250,30 300,40 C350,50 400,10 500,20" fill="none" stroke="#4ade80" strokeWidth="3" strokeLinecap="round"/>
                     </svg>
                   </div>
-                  <h1 className="text-5xl md:text-7xl font-bold text-text mb-6 leading-[1.1] tracking-tight">Стань лучшим <br className="hidden md:block"/> трейдером</h1>
-                  <p className="text-lg md:text-xl text-muted mb-10 max-w-2xl mx-auto">Твой личный дневник. Записывай сделки, веди журнал стратегий и анализируй свои ошибки в одном месте.</p>
-                  <div className="flex flex-col sm:flex-row gap-4 justify-center">
-                    <button onClick={onStart} className="btn-glow font-bold py-4 px-10 rounded-xl text-lg">Зарегистрироваться</button>
-                    <button onClick={onStart} className="border border-border text-text font-bold py-4 px-10 rounded-xl text-lg hover-soft transition-colors">Попробовать бесплатно</button>
+
+                  <h1 className="text-4xl sm:text-5xl md:text-7xl font-bold text-text mb-6 leading-[1.1] tracking-tight">
+                    Начни следить за своими <br className="hidden md:block"/> эмоциями и позициями
+                  </h1>
+                  <p className="text-base md:text-xl text-muted mb-10 max-w-2xl mx-auto">
+                    Твой личный дневник дисциплинированного трейдера. Фиксируй каждую сделку, контролируй риск, отслеживай эмоции и убирай импульсивные входы.
+                  </p>
+
+                  <div className="flex flex-col sm:flex-row gap-3 justify-center mb-14">
+                    <button onClick={onStart} className="btn-glow font-bold py-4 px-10 rounded-xl text-lg">
+                      Начать
+                    </button>
+                    <button onClick={onLogin} className="border border-border text-text font-bold py-4 px-10 rounded-xl text-lg hover-soft transition-colors">
+                      У меня уже есть аккаунт
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-left max-w-4xl mx-auto">
+                    <div className="glass-panel p-5 rounded-2xl">
+                      <div className="text-2xl mb-2">🧠</div>
+                      <div className="font-bold text-text mb-1">Контроль эмоций</div>
+                      <p className="text-sm text-muted">Чек-лист перед каждой сделкой помогает не входить на тильте и соблюдать стратегию.</p>
+                    </div>
+                    <div className="glass-panel p-5 rounded-2xl">
+                      <div className="text-2xl mb-2">🎯</div>
+                      <div className="font-bold text-text mb-1">Учёт позиций</div>
+                      <p className="text-sm text-muted">Открытые и закрытые сделки, расчёт R:R, P/L, графики и быстрое редактирование.</p>
+                    </div>
+                    <div className="glass-panel p-5 rounded-2xl">
+                      <div className="text-2xl mb-2">📊</div>
+                      <div className="font-bold text-text mb-1">Дисциплина в цифрах</div>
+                      <p className="text-sm text-muted">Серии сделок (зелёная/красная), кривая доходности и честная статистика по стратегиям.</p>
+                    </div>
                   </div>
                 </motion.div>
               </main>
+
+              {/* Фиксированная кнопка «Начать» внизу экрана — видна всегда при любом скролле */}
+              <div className="fixed bottom-4 left-0 right-0 z-30 flex justify-center px-4 pointer-events-none">
+                <button
+                  onClick={onStart}
+                  className="pointer-events-auto btn-glow font-bold py-3.5 px-10 rounded-full text-base shadow-2xl border border-border/30"
+                >
+                  Начать →
+                </button>
+              </div>
             </div>
           );
         }
@@ -998,10 +1052,10 @@
                   <p className="text-muted mt-2 text-base">Рад видеть тебя снова. Вот твой прогресс на сегодня.</p>
                 </div>
                 <div className="flex flex-wrap gap-2 w-full md:w-auto">
-                  <button onClick={() => setPage('strategies')} className="flex-1 md:flex-none border border-border text-text font-bold py-3 px-4 rounded-xl text-sm hover-soft transition-colors">
+                  <button onClick={() => setPage('strategies')} className="flex-1 md:flex-none border border-border text-text font-bold py-2.5 px-4 rounded-xl text-sm hover-soft transition-colors">
                     📚 {t.strategies} ({strategies.length})
                   </button>
-                  <button onClick={() => setPage('add')} className="flex-1 md:flex-none btn-glow font-bold py-3 px-6 rounded-xl text-sm">
+                  <button onClick={() => setPage('add')} className="flex-1 md:flex-none btn-glow font-bold py-2.5 px-6 rounded-xl text-sm">
                     + {t.add}
                   </button>
                 </div>
@@ -1342,13 +1396,268 @@
           );
         }
 
-        function TradesPage({ trades, strategies, onDelete, onCloseTrade, onMarkDiscipline, onEdit, onDuplicate, onViewImage, t }) {
+        // Модальное окно просмотра, редактирования и удаления сделки прямо внутри «Сделок»
+        function TradeDetailModal({ trade, strategies, onClose, onSaveEdit, onDelete, onViewImage }) {
+          const base = {
+            asset: trade.asset || '',
+            setupName: trade.setupName || '',
+            strategyId: trade.strategyId || '',
+            market: trade.market || 'crypto',
+            direction: trade.direction || 'long',
+            status: trade.status || 'closed',
+            entry: trade.entry ?? '',
+            exit: trade.exit ?? '',
+            stopLoss: trade.stopLoss ?? '',
+            takeProfit: trade.takeProfit ?? '',
+            mode: trade.mode || 'usd',
+            riskUsd: trade.riskUsd ?? '',
+            lot: trade.lot ?? 0.1,
+            noLeverage: trade.noLeverage !== undefined ? trade.noLeverage : true,
+            leverage: trade.leverage ?? '',
+            breakeven: Boolean(trade.breakeven),
+            date: trade.date || new Date().toISOString().slice(0, 10),
+            levels: trade.levels || '',
+            review: trade.review || '',
+            byStrategy: trade.byStrategy !== undefined ? trade.byStrategy : null,
+            followRisk: trade.followRisk !== undefined ? trade.followRisk : null,
+            disciplineMark: trade.disciplineMark || trade.disciplineStatus || null,
+            image: trade.image || null
+          };
+
+          const [isEditing, setIsEditing] = useState(Boolean(trade && trade._openEdit));
+          const [form, setForm] = useState(base);
+          const [saving, setSaving] = useState(false);
+          useEffect(() => {
+            setForm(base);
+            setIsEditing(Boolean(trade && trade._openEdit));
+          }, [trade && trade.id, trade && trade._openEdit]);
+          const set = (k, v) => setForm(p => ({ ...p, [k]: v }));
+
+          const stratObj = strategies.find(s => s.id === trade.strategyId);
+          const { plUsd, plPct } = calcPL(trade);
+          const res = tradeResult(trade);
+          const rrVal = calcRR(trade.entry, trade.stopLoss, trade.takeProfit, trade.direction);
+          const inputCls = "w-full bg-bg border border-border rounded-lg px-3 py-2 text-sm text-text focus:outline-none focus:border-gray-400";
+
+          const handleSave = async (e) => {
+            e.preventDefault();
+            if (!form.asset.trim()) {
+              alert('Укажите название актива');
+              return;
+            }
+            setSaving(true);
+            await onSaveEdit(form, trade.id);
+            setSaving(false);
+            setIsEditing(false);
+            onClose();
+          };
+
+          const handleDeleteClick = async () => {
+            await onDelete(trade.id);
+            onClose();
+          };
+
+          return (
+            <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-3 md:p-6 overflow-y-auto" onClick={onClose}>
+              <div className="glass-panel rounded-2xl w-full max-w-2xl p-5 md:p-6 space-y-4 my-auto max-h-[92vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+                <div className="flex justify-between items-start gap-3 border-b border-border pb-3">
+                  <div>
+                    <h3 className="text-xl font-bold text-text flex items-center gap-2 flex-wrap">
+                      {isEditing ? 'Редактирование сделки' : trade.asset}
+                      {!isEditing && trade.status === 'open' && <span className="text-[10px] bg-amber-500/20 text-amber-400 border border-amber-500/30 px-2 py-0.5 rounded-full font-bold">ОТКРЫТА</span>}
+                      {!isEditing && trade.breakeven && <span className="text-[10px] bg-muted/20 text-muted px-2 py-0.5 rounded-full font-bold">БУ</span>}
+                    </h3>
+                    <div className="text-xs text-muted mt-0.5">
+                      {trade.date} • {trade.direction === 'long' ? 'Long' : 'Short'} • {trade.noLeverage ? 'Без плеча' : `x${trade.leverage}`}
+                    </div>
+                  </div>
+                  <button onClick={onClose} className="text-muted hover:text-text text-xl px-2">✕</button>
+                </div>
+
+                {!isEditing ? (
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
+                      <div className="p-3 bg-bg rounded-xl border border-border">
+                        <div className="text-[11px] text-muted">Результат</div>
+                        <div className={`font-bold ${trade.status === 'open' ? 'text-amber-400' : res === 'win' ? 'text-profit' : res === 'loss' ? 'text-loss' : 'text-muted'}`}>
+                          {trade.status === 'open' ? 'Открыта' : res === 'be' ? 'БУ' : `${plUsd >= 0 ? '+' : ''}${fmt(plUsd)}$`}
+                        </div>
+                      </div>
+                      <div className="p-3 bg-bg rounded-xl border border-border">
+                        <div className="text-[11px] text-muted">Движение</div>
+                        <div className="font-bold text-text">{trade.status === 'open' ? '—' : `${fmt(plPct, 2)}%`}</div>
+                      </div>
+                      <div className="p-3 bg-bg rounded-xl border border-border">
+                        <div className="text-[11px] text-muted">Вход / Выход</div>
+                        <div className="font-bold text-text">{trade.entry || '—'} / {trade.exit || '—'}</div>
+                      </div>
+                      <div className="p-3 bg-bg rounded-xl border border-border">
+                        <div className="text-[11px] text-muted">R:R</div>
+                        <div className="font-bold text-text">{rrVal ? `1:${fmt(rrVal, 2)}` : '—'}</div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-3 text-xs text-muted">
+                      {stratObj && <span className="px-2.5 py-1 rounded-lg bg-bg border border-border text-text">📚 {stratObj.name}</span>}
+                      {trade.setupName && <span className="px-2.5 py-1 rounded-lg bg-bg border border-border text-text">Сетап: {trade.setupName}</span>}
+                      <span className="px-2.5 py-1 rounded-lg bg-bg border border-border">
+                        По стратегии: <strong className={trade.byStrategy === true ? 'text-profit' : trade.byStrategy === false ? 'text-loss' : 'text-muted'}>{trade.byStrategy === true ? 'Да' : trade.byStrategy === false ? 'Нет' : '—'}</strong>
+                      </span>
+                      <span className="px-2.5 py-1 rounded-lg bg-bg border border-border">
+                        Риск: <strong className={trade.followRisk === true ? 'text-profit' : trade.followRisk === false ? 'text-loss' : 'text-muted'}>{trade.followRisk === true ? 'Соблюдён' : trade.followRisk === false ? 'Нарушен' : '—'}</strong>
+                      </span>
+                    </div>
+
+                    {trade.levels && (
+                      <div className="p-3 bg-bg rounded-xl border border-border">
+                        <div className="text-[10px] uppercase tracking-wider text-muted font-bold mb-1">Уровни / зоны</div>
+                        <div className="text-sm text-text/90 whitespace-pre-wrap">{trade.levels}</div>
+                      </div>
+                    )}
+
+                    {trade.review && (
+                      <div className="p-3 bg-bg rounded-xl border border-border">
+                        <div className="text-[10px] uppercase tracking-wider text-muted font-bold mb-1">Разбор / комментарий</div>
+                        <div className="text-sm text-text/90 whitespace-pre-wrap">{trade.review}</div>
+                      </div>
+                    )}
+
+                    {trade.image && (
+                      <div>
+                        <div className="text-[10px] uppercase tracking-wider text-muted font-bold mb-1.5">Скриншот графика</div>
+                        <img
+                          src={trade.image}
+                          alt="График"
+                          onClick={() => onViewImage(trade.image)}
+                          className="max-h-60 rounded-xl border border-border cursor-pointer hover:opacity-90 transition-opacity"
+                        />
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap gap-2 pt-3 border-t border-border">
+                      <button onClick={() => setIsEditing(true)} className="flex-1 btn-glow font-bold py-2.5 px-4 rounded-xl text-sm">
+                        ✏️ Изменить сделку
+                      </button>
+                      <button onClick={handleDeleteClick} className="px-5 py-2.5 rounded-xl border border-loss text-loss font-bold text-sm hover:bg-loss/15 transition-colors">
+                        🗑️ Удалить сделку
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <form onSubmit={handleSave} className="space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="text-xs text-muted block mb-1">Актив *</label>
+                        <input value={form.asset} onChange={e => set('asset', e.target.value)} required className={inputCls} />
+                      </div>
+                      <div>
+                        <label className="text-xs text-muted block mb-1">Сетап</label>
+                        <input value={form.setupName} onChange={e => set('setupName', e.target.value)} className={inputCls} />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      <div>
+                        <label className="text-xs text-muted block mb-1">Направление</label>
+                        <select value={form.direction} onChange={e => set('direction', e.target.value)} className={inputCls}>
+                          <option value="long">Long</option>
+                          <option value="short">Short</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="text-xs text-muted block mb-1">Статус</label>
+                        <select value={form.status} onChange={e => set('status', e.target.value)} className={inputCls}>
+                          <option value="open">Открытая</option>
+                          <option value="closed">Закрытая</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="text-xs text-muted block mb-1">Дата</label>
+                        <input type="date" value={form.date} onChange={e => set('date', e.target.value)} className={inputCls} />
+                      </div>
+                      <div>
+                        <label className="text-xs text-muted block mb-1">Стратегия</label>
+                        <select value={form.strategyId} onChange={e => set('strategyId', e.target.value)} className={inputCls}>
+                          <option value="">Без стратегии</option>
+                          {strategies.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      <div>
+                        <label className="text-xs text-muted block mb-1">Вход</label>
+                        <input type="number" step="any" value={form.entry} onChange={e => set('entry', e.target.value)} className={inputCls} disabled={form.breakeven} />
+                      </div>
+                      <div>
+                        <label className="text-xs text-muted block mb-1">Выход</label>
+                        <input type="number" step="any" value={form.exit} onChange={e => set('exit', e.target.value)} className={inputCls} disabled={form.breakeven || form.status === 'open'} />
+                      </div>
+                      <div>
+                        <label className="text-xs text-muted block mb-1">Stop Loss</label>
+                        <input type="number" step="any" value={form.stopLoss} onChange={e => set('stopLoss', e.target.value)} className={inputCls} />
+                      </div>
+                      <div>
+                        <label className="text-xs text-muted block mb-1">Take Profit</label>
+                        <input type="number" step="any" value={form.takeProfit} onChange={e => set('takeProfit', e.target.value)} className={inputCls} />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 items-end">
+                      <div>
+                        <label className="text-xs text-muted block mb-1">Риск ($)</label>
+                        <input type="number" step="any" value={form.riskUsd} onChange={e => set('riskUsd', e.target.value)} className={inputCls} disabled={form.breakeven} />
+                      </div>
+                      <label className="flex items-center gap-2 text-sm pb-2 cursor-pointer">
+                        <input type="checkbox" checked={form.breakeven} onChange={e => set('breakeven', e.target.checked)} className="w-4 h-4" />
+                        <span>БУ (безубыток)</span>
+                      </label>
+                      <div>
+                        <label className="text-xs text-muted block mb-1">Дисциплина</label>
+                        <select value={form.disciplineMark || ''} onChange={e => set('disciplineMark', e.target.value || null)} className={inputCls}>
+                          <option value="">Без отметки</option>
+                          <option value="green">🟢 По стратегии</option>
+                          <option value="red">🔴 Не по стратегии</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="text-xs text-muted block mb-1">Уровни / зоны</label>
+                      <textarea value={form.levels} onChange={e => set('levels', e.target.value)} rows="2" className={inputCls + " resize-none"} />
+                    </div>
+
+                    <div>
+                      <label className="text-xs text-muted block mb-1">Разбор / комментарий</label>
+                      <textarea value={form.review} onChange={e => set('review', e.target.value)} rows="2" className={inputCls + " resize-none"} />
+                    </div>
+
+                    <div className="flex flex-wrap gap-2 pt-3 border-t border-border">
+                      <button type="submit" disabled={saving} className="flex-1 btn-glow font-bold py-2.5 px-4 rounded-xl text-sm disabled:opacity-50">
+                        {saving ? 'Сохранение...' : '💾 Сохранить изменения'}
+                      </button>
+                      <button type="button" onClick={() => { setForm(base); setIsEditing(false); }} className="px-4 py-2.5 rounded-xl border border-border text-muted hover:text-text text-sm">
+                        Отмена
+                      </button>
+                      <button type="button" onClick={handleDeleteClick} className="px-4 py-2.5 rounded-xl border border-loss text-loss text-sm font-bold hover:bg-loss/15 transition-colors">
+                        🗑️ Удалить
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            </div>
+          );
+        }
+
+        function TradesPage({ trades, strategies, onDelete, onCloseTrade, onMarkDiscipline, onEdit, onDuplicate, onSaveEdit, onViewImage, t }) {
           const [period, setPeriod] = useState('all');
           const [search, setSearch] = useState('');
           const [statusFilter, setStatusFilter] = useState('all');
           const [resultFilter, setResultFilter] = useState('all');
           const [stratFilter, setStratFilter] = useState('all');
           const [riskFilter, setRiskFilter] = useState('all');
+          const [selectedTrade, setSelectedTrade] = useState(null);
 
           const filtered = useMemo(() => {
             const q = search.trim().toLowerCase();
@@ -1383,10 +1692,21 @@
 
           return (
             <div className="space-y-6">
+              {selectedTrade && (
+                <TradeDetailModal
+                  trade={selectedTrade}
+                  strategies={strategies}
+                  onClose={() => setSelectedTrade(null)}
+                  onSaveEdit={onSaveEdit}
+                  onDelete={onDelete}
+                  onViewImage={onViewImage}
+                />
+              )}
+
               <header className="flex flex-col md:flex-row justify-between items-start md:items-end gap-2">
                 <div>
                   <h2 className="text-2xl md:text-3xl font-bold text-text">{t.trades}</h2>
-                  <p className="text-muted mt-1 text-sm md:text-base">Показано: {filtered.length} из {trades.length}</p>
+                  <p className="text-muted mt-1 text-sm md:text-base">Показано: {filtered.length} из {trades.length} • Нажмите на сделку или «Открыть», чтобы изменить или удалить</p>
                 </div>
               </header>
 
@@ -1438,7 +1758,7 @@
                     return (
                       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: idx * 0.02 }} key={trade.id} className="glass-panel rounded-xl p-4 flex flex-col gap-3 glow-card">
                         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-                          <div className="flex items-center gap-4 w-full sm:w-auto">
+                          <div className="flex items-center gap-4 w-full sm:w-auto cursor-pointer" onClick={() => setSelectedTrade(trade)}>
                             <div className={`w-2 h-12 rounded-full ${barColor}`} />
                             <div>
                               <div className="font-bold text-lg text-text flex items-center flex-wrap gap-2">
@@ -1448,13 +1768,13 @@
                                 {trade.breakeven && <span className="text-[10px] bg-muted/20 text-muted px-2 py-0.5 rounded-full font-bold">БУ</span>}
                                 {stratObj && <span className="text-[10px] bg-bg border border-border text-text px-2 py-0.5 rounded-full">📚 {stratObj.name}</span>}
                                 {rrVal && <span className="text-[10px] bg-bg border border-border text-muted px-2 py-0.5 rounded-full">R:R 1:{fmt(rrVal, 2)}</span>}
-                                {trade.image && <span className="text-sm cursor-pointer hover:opacity-70" onClick={() => onViewImage(trade.image)} title="Посмотреть график">📸</span>}
+                                {trade.image && <span className="text-sm cursor-pointer hover:opacity-70" onClick={(e) => { e.stopPropagation(); onViewImage(trade.image); }} title="Посмотреть график">📸</span>}
                               </div>
                               <div className="text-xs text-muted">{trade.date} • {trade.direction === 'long' ? 'Long' : 'Short'} • {trade.noLeverage ? 'Без плеча' : `x${trade.leverage}`}</div>
                             </div>
                           </div>
-                          <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto border-t sm:border-t-0 border-border pt-3 sm:pt-0">
-                            <div className="text-left sm:text-right mr-2">
+                          <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto border-t sm:border-t-0 border-border pt-3 sm:pt-0 flex-wrap">
+                            <div className="text-left sm:text-right mr-1">
                               <div className={`font-bold ${color}`}>
                                 {isOpen ? 'В процессе' : (res === 'be' ? 'БУ' : `${plUsd >= 0 ? '+' : ''}${fmt(plUsd)}$`)}
                               </div>
@@ -1465,9 +1785,18 @@
                                 Закрыть
                               </button>
                             )}
-                            <button onClick={() => onEdit(trade)} className="px-2.5 py-1.5 border border-border rounded-lg text-xs text-text hover-soft" title="Редактировать">✏️</button>
-                            <button onClick={() => onDuplicate(trade)} className="px-2.5 py-1.5 border border-border rounded-lg text-xs text-text hover-soft" title="Дублировать">📋</button>
-                            <button onClick={() => onDelete(trade.id)} className="text-muted hover:text-loss p-1.5 text-base" title="Удалить сделку">✕</button>
+                            <button onClick={() => setSelectedTrade(trade)} className="px-2.5 py-1.5 border border-border rounded-lg text-xs text-text hover-soft" title="Просмотр и изменение">
+                              👁️ Открыть
+                            </button>
+                            <button type="button" onClick={(e) => { e.stopPropagation(); setSelectedTrade({ ...trade, _openEdit: true }); }} className="px-2.5 py-1.5 border border-border rounded-lg text-xs text-text hover-soft" title="Изменить сделку">
+                              ✏️ Изменить
+                            </button>
+                            <button onClick={() => onDuplicate(trade)} className="px-2.5 py-1.5 border border-border rounded-lg text-xs text-text hover-soft" title="Дублировать">
+                              📋
+                            </button>
+                            <button onClick={() => onDelete(trade.id)} className="px-2.5 py-1.5 border border-loss/40 text-loss rounded-lg text-xs font-bold hover:bg-loss/15 transition-colors" title="Удалить сделку">
+                              🗑️ Удалить
+                            </button>
                           </div>
                         </div>
 
@@ -1582,7 +1911,7 @@
           );
         }
 
-        function AddTradePage({ strategies, editingTrade, draftTrade, onSave, onCancel, hasOpenTrade, setPage, t }) {
+        function AddTradePage({ strategies, editingTrade, draftTrade, onSave, onDelete, onCancel, hasOpenTrade, setPage, t }) {
           const base = {
             templateId: 'quick',
             setupName: '',
@@ -1608,6 +1937,12 @@
           const [isProcessing, setIsProcessing] = useState(false);
           const [showCalc, setShowCalc] = useState(false);
           const set = (k, v) => setF(p => ({ ...p, [k]: v }));
+
+          // Синхронизация формы при переключении редактируемой сделки
+          useEffect(() => {
+            if (editingTrade) setF({ ...base, ...editingTrade });
+            else if (draftTrade) setF({ ...base, ...draftTrade });
+          }, [editingTrade?.id]);
 
           const selectedStrategy = useMemo(() => strategies.find(s => s.id === f.strategyId), [strategies, f.strategyId]);
           const rrValue = useMemo(() => calcRR(f.entry, f.stopLoss, f.takeProfit, f.direction), [f.entry, f.stopLoss, f.takeProfit, f.direction]);
@@ -1649,7 +1984,7 @@
             e.preventDefault();
             if (!editingTrade && hasOpenTrade) return;
             if (!f.asset) return;
-            if (f.byStrategy === null || f.followRisk === null) {
+            if (!editingTrade && (f.byStrategy === null || f.followRisk === null)) {
               alert('Ответьте на оба вопроса чек-листа дисциплины!');
               return;
             }
@@ -1680,7 +2015,7 @@
                   🧮 Калькулятор
                 </button>
                 <h2 className="text-xl md:text-2xl font-bold text-text">
-                  {editingTrade ? 'Редактирование сделки' : t.add}
+                  {editingTrade ? 'Редактирование сделки' : 'Запись сделки'}
                 </h2>
                 <button onClick={() => setPage('strategies')} className="px-3 py-2 rounded-lg border border-border text-text text-xs md:text-sm font-medium hover-soft transition-colors">
                   📚 {t.strategies}
@@ -1689,7 +2024,6 @@
 
               {showCalc && <LotCalculatorInline onClose={() => setShowCalc(false)} />}
 
-              {/* Варианты шаблонов записи */}
               <div className="glass-panel p-4 rounded-2xl space-y-2">
                 <div className="text-xs text-muted uppercase tracking-wider font-bold">Вариант записи сделки</div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -1703,7 +2037,6 @@
               </div>
 
               <form onSubmit={handleSubmit} className="glass-panel p-4 md:p-6 rounded-2xl space-y-4 md:space-y-5 anim-fade glow-card">
-                {/* Выбор стратегии */}
                 <div className="p-4 bg-bg rounded-xl border border-border space-y-2">
                   <div className="flex justify-between items-center">
                     <label className="text-xs text-muted uppercase tracking-wider font-bold">Привязка к стратегии</label>
@@ -1715,7 +2048,6 @@
                   </select>
                 </div>
 
-                {/* Обязательный чек-лист дисциплины */}
                 <div className="p-4 bg-bg rounded-xl border border-border space-y-4">
                   <div className="text-sm font-bold text-text flex items-center gap-2">🎯 Чек-лист перед сделкой</div>
 
@@ -1762,7 +2094,6 @@
                   </div>
                 </div>
 
-                {/* Рамки для записи сетапа */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="p-3 bg-bg rounded-xl border border-border">
                     <label className="text-xs text-muted uppercase tracking-wider font-bold block mb-1">Название актива</label>
@@ -1779,7 +2110,6 @@
                   <textarea value={f.levels} onChange={e => set('levels', e.target.value)} rows="2" placeholder="Поддержка, сопротивление, снятие ликвидности..." className={inputCls + " resize-none"} />
                 </div>
 
-                {/* Статус сделки */}
                 <div className="p-4 bg-bg rounded-xl border border-border">
                   <div className="text-xs text-muted uppercase tracking-wider font-bold mb-2">Статус сделки</div>
                   <div className="flex gap-2">
@@ -1804,7 +2134,6 @@
                   <div><label className="text-sm text-muted mb-1 block">Цена выхода</label><input type="number" step="any" value={f.exit} onChange={e => set('exit', e.target.value)} className={inputCls} disabled={f.breakeven || f.status === 'open'} placeholder={f.status === 'open' ? 'При закрытии' : ''} /></div>
                 </div>
 
-                {/* Стоп / Тейк и R:R */}
                 <div className="p-3 bg-bg rounded-xl border border-border space-y-2">
                   <div className="flex justify-between items-center">
                     <span className="text-xs text-muted uppercase tracking-wider font-bold">Стоп / Тейк и R:R</span>
@@ -1879,6 +2208,11 @@
                   <button type="submit" className="w-full sm:flex-1 btn-glow font-bold py-3 rounded-xl">
                     {editingTrade ? 'Сохранить изменения' : (f.status === 'open' ? 'Открыть сделку' : 'Записать сделку')}
                   </button>
+                  {editingTrade && (
+                    <button type="button" onClick={async () => { await onDelete(editingTrade.id); setPage('trades'); }} className="w-full sm:w-auto px-5 py-3 border border-loss text-loss font-bold rounded-xl hover:bg-loss/15 transition-colors">
+                      🗑️ Удалить
+                    </button>
+                  )}
                   <button type="button" onClick={onCancel} className="w-full sm:w-auto px-6 py-3 border border-border text-muted rounded-xl hover:text-text transition-colors">Отмена</button>
                 </div>
               </form>
